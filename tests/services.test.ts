@@ -203,9 +203,10 @@ describe('catalog versions', () => {
     await db.packages.bulkDelete(fresh.map((p) => p.id));
     const newTemplates = alive(await db.contractTemplates.toArray()).filter((t) => t.sort >= 13);
     await db.contractTemplates.bulkDelete(newTemplates.map((t) => t.id));
-    // Each item at its version 1 price (an item can change in more than one version).
+    // Each item at its version 1 prices (an item can change in more than one version, and its student price too).
     const ids = [...new Set(PRICE_CHANGES.map((c) => c.id))];
-    for (const id of ids) await db.packages.update(id, { price: PRICE_CHANGES.find((c) => c.id === id)!.from });
+    const first = (id: string, field: 'price' | 'studentPrice') => PRICE_CHANGES.find((c) => c.id === id && (c.field ?? 'price') === field);
+    for (const id of ids) await db.packages.update(id, { price: first(id, 'price')!.from, ...(first(id, 'studentPrice') ? { studentPrice: first(id, 'studentPrice')!.from } : {}) });
     const edited = PRICE_CHANGES.find((c) => c.version === 4 && c.id === 'cat-merch-sticker-small-simple')!;
     await db.packages.update(edited.id, { price: toCents(300) });
     const motion = (await db.contractTemplates.get('tpl-motion'))!;
@@ -216,11 +217,17 @@ describe('catalog versions', () => {
     expect(await catalogStatus()).toEqual({ version: 1, needs: true });
 
     const r = await loadCatalog();
-    expect(r).toMatchObject({ added: fresh.length, templates: 8, archived: 0, repriced: PRICE_CHANGES.filter((c) => c.id !== edited.id).length, updated: 1 });
+    // Items in the new sections come back fresh, at their new prices, so only the older items are repriced.
+    const repriced = PRICE_CHANGES.filter((c) => c.id !== edited.id && !fresh.some((f) => f.id === c.id));
+    expect(r).toMatchObject({ added: fresh.length, templates: newTemplates.length, archived: 0, repriced: repriced.length, updated: 1 });
+    expect(newTemplates.map((t) => t.id)).toContain('tpl-print-media');
     expect((await db.packages.get(edited.id))?.price).toBe(toCents(300));
     // ₱250 → ₱220 in version 2, then ₱250 again in version 4; every other item ends at its newest price.
     expect((await db.packages.get('cat-merch-sticker-detailed'))?.price).toBe(toCents(250));
-    for (const id of ids.filter((x) => x !== edited.id)) expect((await db.packages.get(id))?.price, id).toBe(PRICE_CHANGES.filter((c) => c.id === id).at(-1)!.to);
+    for (const c of PRICE_CHANGES.filter((x) => x.id !== edited.id)) {
+      const field = c.field ?? 'price';
+      expect((await db.packages.get(c.id))?.[field], `${c.id} ${field}`).toBe(PRICE_CHANGES.filter((x) => x.id === c.id && (x.field ?? 'price') === field).at(-1)!.to);
+    }
     expect((await db.contractTemplates.get('tpl-motion'))?.categories).toContain('Video');
     expect((await db.packages.get('seed-pkg-kept'))?.active).toBe(1);
     expect((await catalogStatus()).needs).toBe(false);
@@ -335,5 +342,41 @@ describe('catalog version 4', () => {
     expect((await db.packages.get('cat-merch-sticker-detailed'))?.price).toBe(toCents(250));
     expect((await db.packages.get('cat-merch-stickers-5-designs-small'))?.price).toBe(toCents(600));
     expect((await db.packages.get('cat-merch-stickers-10-designs-small'))?.price).toBe(toCents(800));
+  });
+});
+
+describe('catalog version 5', () => {
+  it('adds merch and print media packages, the Print Media contract and large-format prices to a device on version 4, keeping edits', async () => {
+    await setup();
+    const NEW = ['Merch packages', 'Print media packages'];
+    const added = alive(await db.packages.toArray()).filter(
+      (p) => NEW.includes(p.category ?? '') || ['Hand fan (pamaypay)', 'Water bottle', 'Billboard', 'Table tent', 'Extra catalog or booklet page'].includes(p.name),
+    );
+    await db.packages.bulkDelete(added.map((p) => p.id));
+    await db.contractTemplates.delete('tpl-print-media');
+    const v5 = PRICE_CHANGES.filter((c) => c.version === 5);
+    for (const c of v5) await db.packages.update(c.id, c.field === 'studentPrice' ? { studentPrice: c.from } : { price: c.from });
+    // The studio set its own signage price; it stays.
+    await db.packages.update('cat-print-and-stationery-design-signage-or-storefront', { price: toCents(2200) });
+    // The merch contract as version 4 shipped it, with the studio's own questionnaire.
+    const merch = (await db.contractTemplates.get('tpl-merch'))!;
+    const v4 = Object.fromEntries(TEMPLATE_CHANGES.filter((c) => c.version === 5 && c.id === 'tpl-merch').map((c) => [c.field, c.from])) as Partial<ContractTemplate>;
+    await db.contractTemplates.put({ ...merch, ...v4, brief: ['Our own question?'] });
+    await setSetting('money', { ...(await getSetting('money')), catalogVersion: 4 });
+    expect((await catalogStatus()).needs).toBe(true);
+
+    const r = await loadCatalog();
+    expect(r).toMatchObject({ added: added.length, templates: 1, repriced: v5.length - 1, updated: 1 });
+    expect((await db.packages.get('cat-print-and-stationery-design-signage-or-storefront'))?.price).toBe(toCents(2200));
+    expect(await db.packages.get('cat-print-and-stationery-design-roll-up-banner-or-standee')).toMatchObject({ price: toCents(1800), studentPrice: toCents(1400) });
+    expect((await db.packages.get('cat-merch-tarpaulin-large-detailed'))?.price).toBe(toCents(1500));
+    const after = (await db.contractTemplates.get('tpl-merch'))!;
+    expect(after.categories).toEqual(['Merch packages', 'Merch', 'Add-ons', 'Ownership']);
+    expect(after.phases[0].text).toContain('merch package');
+    expect(after.sections.find((s) => s.id === 'revisions')?.body).toContain('counted per item');
+    expect(after.brief).toEqual(['Our own question?']);
+    expect((await db.contractTemplates.get('tpl-print-media'))?.name).toBe('Print Media Design Agreement');
+    expect(suggestTemplate(alive(await db.contractTemplates.toArray()), { jobType: 'Print Media' })?.id).toBe('tpl-print-media');
+    expect(await loadCatalog()).toMatchObject({ added: 0, templates: 0, repriced: 0, updated: 0 });
   });
 });

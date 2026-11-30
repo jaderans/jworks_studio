@@ -53,9 +53,10 @@ export async function loadCatalog(opts: { archiveOld?: boolean } = {}): Promise<
   // New prices from later versions, where the old price is still the one on this device.
   for (const c of PRICE_CHANGES.filter((x) => x.version > from)) {
     const p = existing.get(c.id);
-    if (!p || p.deleted === 1 || p.price !== c.from) continue;
+    const field = c.field ?? 'price';
+    if (!p || p.deleted === 1 || p[field] !== c.from) continue;
     // Later versions see this price, so one item can change twice (₱250 → ₱220 in version 2, back to ₱250 in 4).
-    existing.set(c.id, await save(db.packages, { ...p, price: c.to }));
+    existing.set(c.id, await save(db.packages, { ...p, [field]: c.to }));
     repriced++;
   }
   const stored = new Map((await db.contractTemplates.toArray()).map((t) => [t.id, t]));

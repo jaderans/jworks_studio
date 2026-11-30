@@ -95,9 +95,9 @@ test('price list picker, quotes as cards, and the new templates', async ({ page 
   await expect(card).toContainText('Budget Logo + 1 more');
   await page.screenshot({ path: `${SHOTS}/nov-quotes.png` });
 
-  // 21 contract templates.
+  // 22 contract templates.
   await page.goto('/#/docs/templates');
-  await expect(page.locator('.template-card')).toHaveCount(21);
+  await expect(page.locator('.template-card')).toHaveCount(22);
   await page.screenshot({ path: `${SHOTS}/nov-templates.png`, fullPage: true });
 
   // A government contract: no down payment, so the PDF asks for payment after acceptance.

@@ -148,7 +148,7 @@ describe('price list and contract templates', () => {
     }
   });
   it('every template points at real sections and has its terms', () => {
-    expect(SEED_TEMPLATES.length).toBe(21);
+    expect(SEED_TEMPLATES.length).toBe(22);
     const tplIds = SEED_TEMPLATES.map((t) => t.id);
     expect(new Set(tplIds).size).toBe(tplIds.length);
     for (const t of SEED_TEMPLATES) {
@@ -190,9 +190,62 @@ describe('price list and contract templates', () => {
     expect([merch('Stickers: 2 designs (detailed)'), merch('Stickers: 5 designs (detailed)'), merch('Stickers: 10 designs (detailed)')]).toEqual([toCents(450), toCents(1100), toCents(2000)]);
     for (const p of SEED_PACKAGES.filter((x) => x.category === 'Design retainer' && x.kind !== 'addon')) expect(p, p.name).toMatchObject({ unit: 'month', minTermMonths: 3 });
     // What a catalog upgrade changes to is what a new install gets.
-    for (const id of new Set(PRICE_CHANGES.map((c) => c.id))) expect(SEED_PACKAGES.find((p) => p.id === id)?.price, id).toBe(PRICE_CHANGES.filter((c) => c.id === id).at(-1)!.to);
+    for (const c of PRICE_CHANGES) {
+      const field = c.field ?? 'price';
+      expect(SEED_PACKAGES.find((p) => p.id === c.id)?.[field], `${c.id} ${field}`).toBe(PRICE_CHANGES.filter((x) => x.id === c.id && (x.field ?? 'price') === field).at(-1)!.to);
+    }
     for (const c of TEMPLATE_CHANGES) expect(SEED_TEMPLATES.find((t) => t.id === c.id)?.[c.field], `${c.id} ${c.field}`).toEqual(c.to);
     expect(SEED_TEMPLATES.find((t) => t.id === 'tpl-government')?.downPct).toBe(0);
+  });
+  it('offers merch and print media packages that grow tier by tier, under the price of their items', () => {
+    const tiers = (category: string) => SEED_PACKAGES.filter((p) => p.category === category && p.kind !== 'addon');
+    const merch = tiers('Merch packages');
+    expect(merch.map((p) => [p.name, p.price])).toEqual([
+      ['Merch Starter', toCents(5500)], ['Merch Essentials', toCents(9800)], ['Merch Signature', toCents(16500)], ['Merch Full Collection', toCents(25000)],
+    ]);
+    const print = tiers('Print media packages');
+    expect(print.map((p) => [p.name, p.price, p.studentPrice])).toEqual([
+      ['Print Starter', toCents(2800), toCents(2100)], ['Business Print Kit', toCents(6200), toCents(4800)],
+      ['Storefront & Menu Kit', toCents(11800), toCents(9000)], ['Full Print Collection', toCents(19800), toCents(15000)],
+    ]);
+    for (const list of [merch, print]) {
+      // Each tier has more designs than the one below, and says what the client gets.
+      const designs = list.map((p) => Number(p.includes[0].match(/^(\d+) /)?.[1]));
+      expect(designs.every((n, i) => n > 0 && (i === 0 || n > designs[i - 1])), designs.join()).toBe(true);
+      for (const p of list) {
+        expect(p.turnaround, p.name).not.toBe('');
+        expect(p.revisions, p.name).toBeGreaterThanOrEqual(2);
+        expect(p.includes.join(' '), p.name).toMatch(/concepts? /);
+        expect(p.includes.join(' '), p.name).toMatch(/revision rounds per item, not transferable/);
+        expect(p.includes.join(' '), p.name).toMatch(/First concepts within \d+ days/);
+      }
+    }
+    // The user asked for no ID cards or lanyards in the merch packages.
+    for (const p of merch) expect(p.includes.join(' '), p.name).not.toMatch(/\bID\b|lanyard|\blaces?\b/i);
+    const item = (category: string, name: string) => SEED_PACKAGES.find((p) => p.category === category && p.name === name);
+    for (const n of ['Hand fan (pamaypay)', 'Umbrella', 'Sports towel', 'Rubber wristband', 'Pennant flag', 'Photocards: set of 5', 'Mousepad', 'Desk mat', 'Phone case', 'Bookmarks: set of 3', 'Zipper pouch', 'Throw pillow', 'Water bottle']) {
+      expect(item('Merch', n), n).toBeTruthy();
+    }
+    // Large-format design costs more.
+    const stat = (n: string) => item('Print & stationery design', n);
+    expect([stat('Billboard')?.price, stat('Wall mural or wall graphics')?.price, stat('Vehicle wrap')?.price, stat('Window decal')?.price, stat('Wayfinding sign set (5 signs)')?.price]).toEqual(
+      [6000, 6500, 7500, 1500, 4500].map(toCents),
+    );
+    expect(stat('Roll-up banner or standee')).toMatchObject({ price: toCents(1800), studentPrice: toCents(1400) });
+    expect([stat('Menu board (wall or counter)')?.price, stat('Signage or storefront')?.price]).toEqual([toCents(2500), toCents(3000)]);
+    expect(item('Add-ons', 'Tarpaulin / banner design')?.price).toBe(toCents(1200));
+    for (const n of ['Poster series (3 matching posters)', 'Catalog or booklet (8 pages)', 'Table tent', 'Digital menu screen (TV)', 'Door hanger', 'Lookbook (up to 12 pages)']) expect(stat(n), n).toBeTruthy();
+    // The merch contract lists its packages above the single items; the print media contract its packages, items and printing.
+    expect(SEED_TEMPLATES.find((t) => t.id === 'tpl-merch')?.categories).toEqual(['Merch packages', 'Merch', 'Add-ons', 'Ownership']);
+    const printTpl = SEED_TEMPLATES.find((t) => t.id === 'tpl-print-media')!;
+    expect(printTpl).toMatchObject({ name: 'Print Media Design Agreement', categories: ['Print media packages', 'Print & stationery design', 'Printing', 'Add-ons', 'Ownership'], audience: 'any' });
+    expect(printTpl.agreement.join(' ')).toContain('measurements');
+    expect(SEED_TEMPLATES.find((t) => t.id === 'tpl-merch')?.sections.find((s) => s.id === 'revisions')?.body).toContain('counted per item');
+    expect(JOB_TYPES).toContain('Print Media');
+    expect(typeFromTracker('Menu board')).toBe('Print Media');
+    expect(typeFromTracker('Brochure')).toBe('Print Media');
+    expect(typeFromTracker('Thesis poster')).toBe('Academic');
+    expect(typeFromTracker('Sticker Printing')).toBe('Sticker Printing');
   });
   it('moves old SMM pipeline stages to the general ones', () => {
     expect(normalizeStage('lead')).toBe('inquiry');

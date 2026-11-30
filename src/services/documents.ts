@@ -34,6 +34,7 @@ export function suggestTemplate(templates: ContractTemplate[], o: { jobType?: Jo
     Campaign: 'tpl-event',
     Publication: 'tpl-workbook',
     Academic: 'tpl-research',
+    'Print Media': 'tpl-print-media',
     General: 'tpl-event',
     'Video Editing': 'tpl-motion',
     Motion: 'tpl-motion',

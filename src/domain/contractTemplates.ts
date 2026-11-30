@@ -208,7 +208,8 @@ const SMM_QUESTIONS = [
   LAST,
 ];
 
-const MERCH_QUESTIONS = [
+/** The Merch questionnaire as shipped through catalog version 4 (before merch packages). */
+const MERCH_QUESTIONS_V4 = [
   '> Tick what applies and answer in a few words. Blank lines can be filled in by hand.',
   '## About the Order',
   'What is your organization/event name, and what is the merch for?',
@@ -216,6 +217,30 @@ const MERCH_QUESTIONS = [
   'Who is the merch for? (members, attendees, customers, staff)',
   '## Items & Printing',
   'Which items do you need designed? :: T-shirt | Polo shirt | Jacket/Hoodie | Tote bag | Mug/Tumbler | ID lace/Lanyard | Stickers | Pins/Badges | Cap | Other:',
+  'Where will the design go? :: Front only | Front and back | Sleeve | Full print',
+  'How will it be printed? :: Screen print | DTF | Sublimation | Embroidery | Not sure yet',
+  'What colors are the shirts or items?',
+  'How many pieces, and in what sizes? (if we arrange the printing)',
+  'Do you already have a printer or supplier? :: Yes, our own printer | No, please recommend one',
+  '## Design Direction',
+  'What text, names, logos, or slogans must appear?',
+  'What style/mood do you want? :: Professional & Corporate | Fun & Playful | Modern & Minimalist | Bold & Edgy | Vintage/Retro | Cute/Kawaii | Elegant & Sophisticated | Other:',
+  'Are there colors you want to use or avoid?',
+  'Can you share 2–3 designs or merch you like? (links or photos)',
+  'What file formats do you require? :: PNG | PDF | AI | SVG (vector) | Mockups | All formats',
+  APPROVER,
+  LAST,
+];
+
+const MERCH_QUESTIONS = [
+  '> Tick what applies and answer in a few words. Blank lines can be filled in by hand.',
+  '## About the Order',
+  'What is your organization/event name, and what is the merch for?',
+  'When do you need the designs, and when is the event or release date?',
+  'Who is the merch for? (members, attendees, customers, staff)',
+  '## Package & Items',
+  'Which merch package do you want? :: Merch Starter | Merch Essentials | Merch Signature | Merch Full Collection | Single items only | Not sure yet',
+  'Which items do you need designed? :: T-shirt | Sublimation shirt | Polo shirt | Jacket/Hoodie | Jersey | Cap | Tote bag | Mug/Tumbler | Water bottle | ID lace/Lanyard | Stickers | Pins/Badges | Keychains | Hand fan | Umbrella | Towel | Photocards | Mousepad/Desk mat | Phone case | Pouch | Other:',
   'Where will the design go? :: Front only | Front and back | Sleeve | Full print',
   'How will it be printed? :: Screen print | DTF | Sublimation | Embroidery | Not sure yet',
   'What colors are the shirts or items?',
@@ -437,6 +462,114 @@ function termsWith(changes: Record<string, { title?: string; body: string[] }>):
 const AGREE_FIRST = 'I have read, understood, and agree to all terms and conditions in this contract.';
 const AGREE_CONSENT = 'I consent to JoshWorks keeping my details for this project, and I accept electronic signatures on this agreement.';
 const NO_REPLY = 'If the client does not reply for 30 days, the project is put on hold; after 60 days it is closed, payments made are kept, and a restart fee applies to resume it.';
+
+// ----- Merch design: priced per item through catalog version 4, then merch packages too -----
+const MERCH_V4 = {
+  categories: ['Merch', ...ADD],
+  covers: 'Design for apparel, accessories, and event merchandise — shirts, jackets, tote bags, mugs, IDs, stickers, and more, priced per item.',
+  phases: [
+    p('Selection & Brief', 'You tick the merch you need and describe the design intent, theme, and any text or logos.'),
+    p('Concept', 'We draft initial concepts for each selected item.'),
+    p('Design & Revision', 'We refine the chosen direction within the agreed revision rounds.'),
+    p('Print-Ready Handoff', 'We deliver final print-ready files, plus mockups or editable source files if added on.'),
+  ],
+  brief: MERCH_QUESTIONS_V4,
+  sections: STANDARD_TERMS,
+};
+const MERCH_NOW = {
+  categories: ['Merch packages', 'Merch', ...ADD],
+  covers:
+    'Design for apparel, accessories, and event merchandise — shirts, jackets, tote bags, mugs, fans, stickers, pins, keychains and more — as a merch package or item by item, each design with its own concepts and revision rounds.',
+  phases: [
+    p('Selection & Brief', 'You pick a merch package or tick single items, and describe the design intent, theme, and any text or logos.'),
+    p('Concept', 'We draft the concepts for each design: 2 or 3, as your package lists.'),
+    p('Design & Revision', 'You pick one concept per design; we refine it within that item’s revision rounds.'),
+    p('Print-Ready Handoff', 'We deliver final print-ready files, plus mockups and editable source files where your package or add-ons include them.'),
+  ],
+  brief: MERCH_QUESTIONS,
+  sections: termsWith({
+    revisions: {
+      body: [
+        'One revision round is one consolidated, written list of changes.',
+        'Each design gets the number of concepts its package lists; the client picks one concept per design to refine.',
+        'Revisions are limited to the number specified in the selected package and are counted per item: rounds not used on one item cannot be moved to another item.',
+        'Additional rounds incur extra charges (see Add-ons).',
+        'A draft counts as approved if no written feedback arrives within 7 days of sending it.',
+        'Major concept changes after approval are treated as new projects or change orders.',
+      ],
+    },
+  }),
+};
+
+// ----- Print media design -----
+const PRINT_QUESTIONS = [
+  '> Tell us what you need printed and where it will go, so every piece fits its size and printer.',
+  '## About the Project',
+  'What is your business, organization or event, and what is this print material for?',
+  'Which print package do you want? :: Print Starter | Business Print Kit | Storefront & Menu Kit | Full Print Collection | Single items only | Not sure yet',
+  'What do you need designed? :: Poster | Flyer/Leaflet | Brochure | Catalog/Booklet | Menu | Menu board | Table tent | Business card | Letterhead | Signage | Tarpaulin/Banner | Roll-up/Standee | Billboard | Window decal | Wall mural | Vehicle wrap | Other:',
+  'When do you need the files, and when must the printed pieces be ready?',
+  '## Sizes & Printing',
+  'What sizes do you need? (e.g. A4, A3, 2 × 5 ft, 4 × 8 ft, or your wall, window or sign measurements)',
+  'How will it be printed? :: Offset | Digital print | Tarpaulin | Sticker on sintra | Acrylic | Vinyl/Decal | Not sure yet',
+  'Do you already have a printer? :: Yes, our own printer (please send their specs) | No, please arrange the printing',
+  'How many copies, and on what paper or material? (if we arrange the printing)',
+  '## Content',
+  'Is the content ready? :: Final text | Draft | Outline only | Please write it',
+  'What will you provide? :: Logo & brand guide | Photos | Product or food photos | Menu items & prices | Price list | Map or directions | QR code links | Site or wall photos | Other:',
+  '## Design Direction',
+  'What style/mood do you want? :: Professional & Corporate | Fun & Playful | Modern & Minimalist | Bold & Vibrant | Elegant & Sophisticated | Homemade & Local | Other:',
+  'Are there colors you want to use or avoid?',
+  'Can you share 2–3 print designs you like? (links or photos)',
+  APPROVER,
+  LAST,
+];
+const PRINT_PHASES = [
+  p('Brief & Specs', 'You pick a print package or tick single items, and tell us the sizes, quantities, paper or material, and where each piece goes.'),
+  p('Content & Layout', 'We organize your text, prices and photos and plan the layout for every size.'),
+  p('Concept & Design', 'We design the concepts for each piece, with mockups on your site photos for signage and large format.'),
+  p('Revisions & Print Check', 'You send written feedback; we refine within each item’s rounds and check bleed, resolution and colors against the printer’s specs.'),
+  p('Print-Ready Handoff', 'Print-ready files, and printed pieces if ordered, are delivered once the balance is settled.'),
+];
+const PRINT_TERMS = termsWith({
+  client: {
+    body: [
+      'The client must provide clear, detailed instructions, brand guidelines, and references at the start of the project.',
+      'The client supplies, and is responsible for the accuracy of, the text, prices, menu items, contact details and figures in the design. JoshWorks lays them out as provided.',
+      'For signage, windows, walls and vehicles, the client provides exact measurements and clear photos; a design redone because of wrong measurements counts as a revision round.',
+      'All feedback, approvals, and revision requests must be submitted in writing through the agreed communication channel.',
+      'Project timelines begin only once the down payment and complete project materials are received.',
+      NO_REPLY,
+    ],
+  },
+  revisions: {
+    body: [
+      'One revision round is one consolidated, written list of changes.',
+      'Revisions are limited to the number specified in the selected package and are counted per item: rounds not used on one item cannot be moved to another item.',
+      'Additional rounds incur extra charges (see Add-ons).',
+      'A draft counts as approved if no written feedback arrives within 7 days of sending it.',
+      'A change to the text, prices or sizes after the files are approved for printing is a new revision round; reprints from such changes are paid by the client.',
+    ],
+  },
+  timeline: {
+    body: [
+      'Standard turnaround follows the selected package; rush service is available for an added fee.',
+      'Printing time at the partner shop is added to the design turnaround and depends on the shop’s queue.',
+      'Delays caused by late client feedback, incomplete materials, or unpaid balances may extend the timeline and are not the designer’s responsibility.',
+      'Final delivery is made via email or cloud storage; the client is responsible for downloading and backing up all delivered files.',
+    ],
+  },
+  files: {
+    body: [
+      'Deliverables are print-ready PDF files with bleed and crop marks, plus PNG or JPEG copies for sharing online.',
+      'Large-format files are sized to the printer’s specifications at the resolution they need.',
+      'Editable source files (AI, PSD, INDD) are available as paid add-ons only, unless the package includes them.',
+      'Colors on screen may differ from print; a printed proof is recommended before a full run.',
+      'Printing, materials, installation and delivery are not included unless stated and are quoted separately.',
+    ],
+  },
+});
+const PRINT_AGREEMENT = [...STANDARD_AGREEMENT.slice(0, 5), 'I am responsible for the accuracy of the text, prices and measurements I provide for printing.', ...STANDARD_AGREEMENT.slice(5)];
 
 // ----- Merch production -----
 const MERCH_MAKE_QUESTIONS = [
@@ -1084,17 +1217,13 @@ export const SEED_TEMPLATES: TemplateSeed[] = [
     tagline: 'Apparel, accessories & event merchandise design',
     subtitle: 'Universal (Business / Student)',
     frame: 'merch',
-    categories: ['Merch', ...ADD],
+    categories: MERCH_NOW.categories,
     audience: 'any',
-    covers: 'Design for apparel, accessories, and event merchandise — shirts, jackets, tote bags, mugs, IDs, stickers, and more, priced per item.',
-    phases: [
-      p('Selection & Brief', 'You tick the merch you need and describe the design intent, theme, and any text or logos.'),
-      p('Concept', 'We draft initial concepts for each selected item.'),
-      p('Design & Revision', 'We refine the chosen direction within the agreed revision rounds.'),
-      p('Print-Ready Handoff', 'We deliver final print-ready files, plus mockups or editable source files if added on.'),
-    ],
+    covers: MERCH_NOW.covers,
+    phases: MERCH_NOW.phases,
     briefTitle: 'Merch Questionnaire',
-    brief: MERCH_QUESTIONS,
+    brief: MERCH_NOW.brief,
+    sections: MERCH_NOW.sections,
     sort: 4,
   },
   {
@@ -1395,6 +1524,26 @@ export const SEED_TEMPLATES: TemplateSeed[] = [
     agreement: GOVERNMENT_AGREEMENT,
     sort: 20,
   },
+  // ----- November 30, 2026 -----
+  {
+    ...STD,
+    id: 'tpl-print-media',
+    name: 'Print Media Design Agreement',
+    tagline: 'Posters, brochures, menus, signage & large format',
+    subtitle: 'Universal (Business / Student)',
+    frame: 'general',
+    categories: ['Print media packages', 'Print & stationery design', 'Printing', ...ADD],
+    audience: 'any',
+    covers:
+      'Design for printed media — posters, flyers, brochures, catalogs, menus and menu boards, table tents, stationery, signage, billboards and other large-format pieces — as a print package or item by item, print-ready, with printing through our partner shops on request.',
+    phases: PRINT_PHASES,
+    phasesNote: 'Printing is optional: printed pieces are priced per piece or per square foot under Printing.',
+    briefTitle: 'Print Media Questionnaire',
+    brief: PRINT_QUESTIONS,
+    sections: PRINT_TERMS,
+    agreement: PRINT_AGREEMENT,
+    sort: 21,
+  },
 ];
 
 export interface TemplateField {
@@ -1456,7 +1605,7 @@ export const PRICES_HOLD_DAYS = 14;
 export interface TemplateChange {
   version: number;
   id: string;
-  field: 'name' | 'tagline' | 'covers' | 'categories' | 'briefTitle' | 'brief' | 'sections';
+  field: 'name' | 'tagline' | 'covers' | 'categories' | 'phases' | 'briefTitle' | 'brief' | 'sections';
   from: unknown;
   to: unknown;
 }
@@ -1469,4 +1618,6 @@ export const TEMPLATE_CHANGES: TemplateChange[] = [
   // Version 3: the research template takes every academic commission.
   ...(['name', 'tagline', 'covers', 'briefTitle', 'brief'] as const).map((field) => ({ version: 3, id: 'tpl-research', field, from: RESEARCH_V2[field], to: RESEARCH_NOW[field] })),
   { version: 3, id: 'tpl-research', field: 'sections', from: RESEARCH_TERMS_V2, to: RESEARCH_TERMS },
+  // Version 5: the merch contract offers merch packages, with concepts and revisions counted per item.
+  ...(['categories', 'covers', 'phases', 'brief', 'sections'] as const).map((field) => ({ version: 5, id: 'tpl-merch', field, from: MERCH_V4[field], to: MERCH_NOW[field] })),
 ];

@@ -97,6 +97,9 @@ const RESEARCH = 'Research & academic visuals';
 const GOV = 'Government & LGU';
 const DECK = 'Presentations & company profiles';
 const VIDEO = 'Video';
+// November 30, 2026: package tiers for the merch and print media contracts
+const MERCH_PKG = 'Merch packages';
+const PRINT_PKG = 'Print media packages';
 export const ADDONS = 'Add-ons';
 export const OWNERSHIP = 'Ownership';
 
@@ -212,6 +215,40 @@ export const SEED_PACKAGES: CatalogSeed[] = [
   addon(RET, 'Same-day rush request', 300, { unit: 'piece' }),
   addon(RET, 'Animated version of a design (5–10 s)', 800, { unit: 'piece' }),
 
+  // ----- Merch packages: each tier holds everything in the one below, priced under its items -----
+  item(MERCH_PKG, 'merch', 'Merch Starter', 5500, {
+    revisions: 2,
+    turnaround: '10–14 days',
+    tagline: 'A first merch drop: apparel, drinkware and small items.',
+    includes:
+      '9 merch designs, 1 of each item; Shirt (front + back) and sublimation shirt (front + back); Tote bag, mug (full wrap) and hand fan; 3 stickers and 1 button pin; 2 concepts per design; 2 revision rounds per item, not transferable between items; First concepts within 5 days; Mockup of each item; Print-ready PNG + PDF files',
+    notes: 'Items on the price list: ₱6,050.',
+  }),
+  item(MERCH_PKG, 'merch', 'Merch Essentials', 9800, {
+    revisions: 2,
+    turnaround: '14–21 days',
+    tagline: 'A full merch line for an org, event or shop.',
+    includes:
+      '20 merch designs, 1 of each item; Everything in Merch Starter; Polo shirt, hoodie, tumbler, cap and umbrella; Mousepad and 2 keychains; 5 stickers and 2 button pins in all; 2 concepts per design; 2 revision rounds per item, not transferable between items; First concepts within 7 days; Mockup of each item; Print-ready vector PDF sized to your printer’s specs',
+    notes: 'Items on the price list: ₱10,650.',
+  }),
+  item(MERCH_PKG, 'merch', 'Merch Signature', 16500, {
+    revisions: 3,
+    turnaround: '21–30 days',
+    tagline: 'Jackets, everyday items and a launch set.',
+    includes:
+      '41 merch designs, 1 of each item; Everything in Merch Essentials; Varsity jacket, windbreaker and notebook cover; Sports towel, desk mat and water bottle; 5 photocards; Merch launch set: poster, story and profile frame; 10 stickers, 3 button pins and 3 keychains in all; 3 concepts per apparel design, 2 for the rest; 3 revision rounds per item, not transferable between items; First concepts within 10 days; Mockup of each item + 1 team mockup; Print spec sheet: colors, sizes and placement',
+    notes: 'Items on the price list: ₱17,800.',
+  }),
+  item(MERCH_PKG, 'merch', 'Merch Full Collection', 25000, {
+    revisions: 3,
+    turnaround: '30–40 days',
+    tagline: 'Every piece, a launch campaign and the source files.',
+    includes:
+      '52 merch designs, 1 of each item; Everything in Merch Signature; Jersey team set (name, number and logo); Phone case, zipper pouch and throw pillow; 3 bookmarks, pennant flag and wristband; Merch launch campaign: 5 graphics; 3 concepts per apparel design, 2 for the rest; 3 revision rounds per item, not transferable between items, + 1 extra round for the whole set; First concepts within 14 days; Mockup of each item + 1 team mockup; Editable source files (AI / PSD); Merch style sheet: colors, fonts and placement',
+    notes: 'Items on the price list: ₱22,400, ₱26,900 with the source files.',
+  }),
+
   // ----- Merch, shirt and print design (design fees; printing quoted separately) -----
   // Sticker design rates match the POS sticker illustration rate card (November 2026: ₱130 simple, ₱250 detailed).
   item(MERCH, 'stickers', 'Sticker: small / simple', 130, { unit: 'piece' }),
@@ -259,8 +296,23 @@ export const SEED_PACKAGES: CatalogSeed[] = [
   item(MERCH, 'merch', 'Notebook: simple cover', 250, { unit: 'piece' }),
   item(MERCH, 'merch', 'Notebook: full custom cover', 500, { unit: 'piece' }),
   item(MERCH, 'merch', 'Notebooks: set of 3 covers', 1200),
-  item(MERCH, 'merch', 'Tarpaulin: standard event', 500, { unit: 'piece' }),
-  item(MERCH, 'merch', 'Tarpaulin: large / detailed', 900, { unit: 'piece' }),
+  // Event & fan items
+  item(MERCH, 'merch', 'Hand fan (pamaypay)', 350, { unit: 'piece' }),
+  item(MERCH, 'merch', 'Umbrella', 600, { unit: 'piece' }),
+  item(MERCH, 'merch', 'Sports towel', 400, { unit: 'piece' }),
+  item(MERCH, 'merch', 'Rubber wristband', 150, { unit: 'piece' }),
+  item(MERCH, 'merch', 'Pennant flag', 300, { unit: 'piece' }),
+  item(MERCH, 'merch', 'Photocards: set of 5', 600),
+  // Desk & everyday
+  item(MERCH, 'merch', 'Mousepad', 350, { unit: 'piece' }),
+  item(MERCH, 'merch', 'Desk mat', 600, { unit: 'piece' }),
+  item(MERCH, 'merch', 'Phone case', 400, { unit: 'piece' }),
+  item(MERCH, 'merch', 'Bookmarks: set of 3', 300),
+  item(MERCH, 'merch', 'Zipper pouch', 350, { unit: 'piece' }),
+  item(MERCH, 'merch', 'Throw pillow', 400, { unit: 'piece' }),
+  item(MERCH, 'merch', 'Water bottle', 300, { unit: 'piece' }),
+  item(MERCH, 'merch', 'Tarpaulin: standard event', 800, { unit: 'piece' }),
+  item(MERCH, 'merch', 'Tarpaulin: large / detailed', 1500, { unit: 'piece' }),
   item(MERCH, 'merch', 'Event poster / pubmat', 300, { unit: 'piece' }),
   item(MERCH, 'merch', 'Event set (poster + story + profile frame)', 700),
   item(MERCH, 'merch', 'Full campaign set (5 graphics)', 1400),
@@ -353,6 +405,44 @@ export const SEED_PACKAGES: CatalogSeed[] = [
   addon(ILLUS, 'Turnaround sheet (front, side, back)', 1500),
   pct(ILLUS, 'Commercial-use license (products for sale, ads, packaging)', 25, { tagline: 'Personal use is included; this adds commercial use.' }),
 
+  // ----- Print media packages: each tier holds everything in the one below, priced under its items -----
+  item(PRINT_PKG, 'other', 'Print Starter', 2800, {
+    student: 2100,
+    revisions: 2,
+    turnaround: '5–7 days',
+    tagline: 'The first pieces a business or event needs.',
+    includes:
+      '3 print designs; Poster or flyer; Bifold brochure (4 panels); Business card (2 sides); 2 concepts per design; 2 revision rounds per item, not transferable between items; First concepts within 3 days; Print-ready PDF with bleed + PNG for sharing',
+    notes: 'Items on the price list: ₱3,200 (student ₱2,450).',
+  }),
+  item(PRINT_PKG, 'other', 'Business Print Kit', 6200, {
+    student: 4800,
+    revisions: 2,
+    turnaround: '7–10 days',
+    tagline: 'Marketing print for a shop, office or org.',
+    includes:
+      '6 print designs; Poster and flyer (2 layouts); Trifold brochure (6 panels); Business card (2 sides); 1-page menu or price list; Roll-up banner or standee; 2 concepts per design; 2 revision rounds per item, not transferable between items; First concepts within 5 days; Print-ready PDF with bleed + PNG for sharing',
+    notes: 'Items on the price list: ₱8,000 (student ₱6,450).',
+  }),
+  item(PRINT_PKG, 'other', 'Storefront & Menu Kit', 11800, {
+    student: 9000,
+    revisions: 2,
+    turnaround: '10–14 days',
+    tagline: 'Menus, signage and large format for a storefront.',
+    includes:
+      '10 print designs; Everything in the Business Print Kit, with a menu of up to 4 pages; Menu board (wall or counter); Storefront signage; Tarpaulin or banner; Loyalty or gift card; 3 concepts for menus and signage, 2 for the rest; 2 revision rounds per item, not transferable between items; First concepts within 7 days; Mockups on your storefront photos; Print-ready PDF with bleed',
+    notes: 'Items on the price list: ₱17,200 since the large-format raise. Check this price.',
+  }),
+  item(PRINT_PKG, 'other', 'Full Print Collection', 19800, {
+    student: 15000,
+    revisions: 3,
+    turnaround: '14–21 days',
+    tagline: 'Every printed piece, with source files and print coordination.',
+    includes:
+      '16 print designs; Everything in the Storefront & Menu Kit; Letterhead and envelope; Certificate; 12-month calendar; 8-page catalog or booklet; 5 matching social media graphics; 3 concepts per design; 3 revision rounds per item, not transferable between items; First concepts within 10 days; Editable source files (AI / INDD); Print coordination with our partner shop: quotes and proof checks',
+    notes: 'Items on the price list: ₱27,700, ₱33,200 with the source files, since the large-format raise. Check this price.',
+  }),
+
   // ----- Print & stationery design -----
   item(STAT, 'other', 'Business card (2 sides)', 600, { student: 450, revisions: 2, turnaround: '2–3 days' }),
   item(STAT, 'other', 'Letterhead + envelope', 900, { student: 700, revisions: 2, turnaround: '3–4 days' }),
@@ -360,11 +450,36 @@ export const SEED_PACKAGES: CatalogSeed[] = [
   item(STAT, 'other', 'Flyer or poster (A4 / A5)', 800, { student: 600, revisions: 2, turnaround: '3–4 days' }),
   item(STAT, 'other', 'Bifold brochure (4 panels)', 1800, { student: 1400, revisions: 2, turnaround: '4–6 days' }),
   item(STAT, 'other', 'Trifold brochure (6 panels)', 2500, { student: 1900, revisions: 3, turnaround: '5–7 days' }),
+  // Posters & flyers (November 30, 2026)
+  item(STAT, 'other', 'Poster series (3 matching posters)', 2000, { student: 1500, revisions: 2, turnaround: '4–6 days', includes: '3 posters in one look; A4 to A2; Print-ready PDF' }),
+  item(STAT, 'other', 'Leaflet or 1-page handout', 700, { student: 550, revisions: 2, turnaround: '2–4 days' }),
+  item(STAT, 'other', 'Rack card (4 × 9 in)', 600, { student: 450, revisions: 2, turnaround: '2–3 days' }),
+  item(STAT, 'other', 'Door hanger', 600, { student: 450, revisions: 2, turnaround: '2–3 days' }),
+  item(STAT, 'other', 'Postcard (2 sides)', 500, { student: 400, revisions: 2, turnaround: '2–3 days' }),
+  // Booklets & publications
+  item(STAT, 'other', 'Catalog or booklet (8 pages)', 4000, { student: 3000, revisions: 3, turnaround: '7–10 days', includes: 'Cover and 7 inside pages; Photos and text placed; Print-ready PDF' }),
+  addon(STAT, 'Extra catalog or booklet page', 400, { unit: 'piece', student: 300 }),
+  item(STAT, 'other', 'Lookbook (up to 12 pages)', 3500, { student: 2700, revisions: 3, turnaround: '7–10 days', includes: 'Cover and inside pages; Product or outfit photos placed; Print-ready PDF' }),
+  item(STAT, 'other', 'Presentation folder (with pocket)', 1200, { student: 900, revisions: 2, turnaround: '3–5 days', includes: 'Outside and inside layout; Printer’s dieline' }),
+  item(STAT, 'other', 'Notepad', 500, { student: 400, revisions: 2, turnaround: '2–3 days' }),
+  item(STAT, 'other', 'Invitation card', 800, { student: 600, revisions: 2, turnaround: '3–4 days' }),
+  // Menus, food & retail
   item(STAT, 'other', 'Menu: 1 page', 1500, { revisions: 2, turnaround: '3–5 days', includes: 'Layout of your dishes and prices; Print-ready PDF' }),
   item(STAT, 'other', 'Menu: up to 4 pages', 3500, { revisions: 3, turnaround: '5–7 days', includes: 'Cover and inside pages; Photos placed; Print-ready PDF' }),
-  item(STAT, 'other', 'Menu board (wall or counter)', 1800, { revisions: 2, turnaround: '3–5 days', includes: 'Large-format layout; Ready for sintra or tarpaulin' }),
-  item(STAT, 'other', 'Signage or storefront', 2000, { revisions: 2, turnaround: '4–6 days', includes: 'Shop sign layout; Mockup on your storefront photo' }),
-  item(STAT, 'other', 'Roll-up banner or standee', 1200, { student: 900, revisions: 2, turnaround: '2–4 days' }),
+  item(STAT, 'other', 'Menu board (wall or counter)', 2500, { revisions: 2, turnaround: '3–5 days', includes: 'Large-format layout; Ready for sintra or tarpaulin' }),
+  item(STAT, 'other', 'Digital menu screen (TV)', 1500, { revisions: 2, turnaround: '3–5 days', includes: 'Sized for your TV, landscape or portrait; PNG for a USB or player' }),
+  item(STAT, 'other', 'Table tent', 500, { revisions: 2, turnaround: '2–3 days', includes: 'Both sides; Printer’s dieline' }),
+  item(STAT, 'other', 'Placemat', 800, { revisions: 2, turnaround: '2–4 days' }),
+  item(STAT, 'other', 'Price tags or hang tags', 400, { revisions: 2, turnaround: '2–3 days', includes: 'Front and back; Hole and cut line' }),
+  item(STAT, 'other', 'Shelf talker or wobbler', 500, { revisions: 2, turnaround: '2–3 days' }),
+  // Signage & large format
+  item(STAT, 'other', 'Signage or storefront', 3000, { revisions: 2, turnaround: '4–6 days', includes: 'Shop sign layout; Mockup on your storefront photo' }),
+  item(STAT, 'other', 'Roll-up banner or standee', 1800, { student: 1400, revisions: 2, turnaround: '2–4 days' }),
+  item(STAT, 'other', 'Window decal', 1500, { student: 1100, revisions: 2, turnaround: '3–5 days', includes: 'Layout to your glass measurements; Mockup on your window photo' }),
+  item(STAT, 'other', 'Wayfinding sign set (5 signs)', 4500, { student: 3400, revisions: 2, turnaround: '5–7 days', includes: '5 directional or room signs in one system; Icons and arrows; Print-ready PDF' }),
+  item(STAT, 'other', 'Billboard', 6000, { revisions: 3, turnaround: '5–7 days', includes: 'Layout for the billboard size; Mockup on site; Print-ready file at the printer’s resolution' }),
+  item(STAT, 'other', 'Wall mural or wall graphics', 6500, { student: 5000, revisions: 3, turnaround: '7–10 days', includes: 'Layout to your wall measurements; Mockup on your wall photo; Print-ready file' }),
+  item(STAT, 'other', 'Vehicle wrap', 7500, { revisions: 3, turnaround: '7–10 days', includes: 'Both sides, back and hood; Mockup on your vehicle; Print-ready file' }),
   item(STAT, 'other', 'Social media graphics: set of 5', 1500, { student: 1100, revisions: 2, turnaround: '3–5 days' }),
   item(STAT, 'other', 'Book cover (front, spine, back)', 4500, { student: 3500, revisions: 3, turnaround: '7–10 days' }),
   item(STAT, 'other', 'Album or single cover art', 2500, { student: 1900, revisions: 3, turnaround: '5–7 days' }),
@@ -624,7 +739,7 @@ export const SEED_PACKAGES: CatalogSeed[] = [
   addon(ADDONS, 'PowerPoint / presentation template', 3000),
   addon(ADDONS, 'Advanced logo animation', 5000),
   addon(ADDONS, '3D logo', 2500),
-  addon(ADDONS, 'Tarpaulin / banner design', 800),
+  addon(ADDONS, 'Tarpaulin / banner design', 1200),
   addon(ADDONS, 'Extra static post (SMM)', 450, { unit: 'piece' }),
   addon(ADDONS, 'Extra reel (SMM)', 1000, { unit: 'piece' }),
   addon(ADDONS, 'Ads management (SMM)', 2500, { unit: 'month', tagline: 'Ad budget is paid by the client, directly to Meta.' }),
@@ -644,11 +759,17 @@ export const SEED_PACKAGES: CatalogSeed[] = [
  * 3 = academic commissions: brochures, report, proposal and lecture slides, slide templates, reviewers,
  *     capstone logos and a thesis defense kit; the research template becomes Academic & Thesis Visuals.
  * 4 = November 2026 sticker illustration prices: ₱130 simple and ₱250 detailed a design, sets saving the same.
+ * 5 = November 30, 2026: merch packages (4 tiers), event & fan and desk & everyday merch, print media
+ *     packages (4 tiers), posters, booklets, food & retail and large-format items, higher large-format
+ *     design prices, and the Print Media Design Agreement.
  */
-export const CATALOG_VERSION = 4;
+export const CATALOG_VERSION = 5;
 
-/** Prices changed by a catalog version. A device takes the new price only where the old one is still in place, so edits stay. */
-export const PRICE_CHANGES: { version: number; id: string; from: number; to: number }[] = [
+/**
+ * Prices changed by a catalog version. A device takes the new price only where the old one is still in
+ * place, so edits stay. `field` is the price that changes (the business price unless it says student).
+ */
+export const PRICE_CHANGES: { version: number; id: string; field?: 'price' | 'studentPrice'; from: number; to: number }[] = [
   { version: 2, id: 'cat-merch-sticker-detailed', from: toCents(250), to: toCents(220) },
   { version: 2, id: 'cat-merch-stickers-2-designs-detailed', from: toCents(450), to: toCents(390) },
   { version: 2, id: 'cat-merch-stickers-5-designs-detailed', from: toCents(1100), to: toCents(950) },
@@ -657,6 +778,16 @@ export const PRICE_CHANGES: { version: number; id: string; from: number; to: num
     ['sticker-small-simple', 100, 130], ['stickers-2-designs-small', 180, 240], ['stickers-5-designs-small', 450, 600], ['stickers-10-designs-small', 850, 1150],
     ['sticker-detailed', 220, 250], ['stickers-2-designs-detailed', 390, 450], ['stickers-5-designs-detailed', 950, 1100], ['stickers-10-designs-detailed', 1700, 2000],
   ] as const).map(([id, from, to]) => ({ version: 4, id: `cat-merch-${id}`, from: toCents(from), to: toCents(to) })),
+  // Version 5: large-format design costs more.
+  ...([
+    ['print-and-stationery-design-menu-board-wall-or-counter', 1800, 2500],
+    ['print-and-stationery-design-signage-or-storefront', 2000, 3000],
+    ['print-and-stationery-design-roll-up-banner-or-standee', 1200, 1800],
+    ['merch-tarpaulin-standard-event', 500, 800],
+    ['merch-tarpaulin-large-detailed', 900, 1500],
+    ['add-ons-tarpaulin-banner-design', 800, 1200],
+  ] as const).map(([id, from, to]) => ({ version: 5, id: `cat-${id}`, from: toCents(from), to: toCents(to) })),
+  { version: 5, id: 'cat-print-and-stationery-design-roll-up-banner-or-standee', field: 'studentPrice', from: toCents(900), to: toCents(1400) },
 ];
 
 /** Categories in price-list order. */
