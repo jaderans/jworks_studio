@@ -448,6 +448,7 @@ function UpdatePill() {
 
 function ConnectionPill() {
   const app = useApp();
+  const navigate = useNavigate();
   const pending = usePendingCount() ?? 0;
   const sync = useSyncStatus();
   if (!app.online) {
@@ -461,15 +462,35 @@ function ConnectionPill() {
   }
   if (sync.enabled) {
     const busy = sync.state === 'syncing';
+    const signedOut = sync.state === 'signed-out';
+    const bad = sync.state === 'error' || !!sync.refused;
+    // "Synced" only when it really is: never while it's still connecting or uploading.
+    const label =
+      sync.state === 'error' ? 'Sync problem' : signedOut ? 'Sign in to sync' : sync.refused ? `${sync.refused} not synced` : pending ? `${pending} to sync` : busy ? 'Syncing…' : 'Synced';
+    const why = sync.refused
+      ? `${sync.refused} change${sync.refused === 1 ? '' : 's'} the cloud refused. They are kept on this device; the owner may need to publish the latest security rules (Settings → Cloud sync).`
+      : signedOut
+        ? 'Not signed in to the team, so changes stay on this device. Sign in under Settings → Cloud sync.'
+        : sync.message;
     return (
-      <span
-        className={`status-pill ${sync.state === 'error' || sync.refused ? 'error' : busy ? 'busy' : 'online'}`}
-        title={sync.refused ? `${sync.refused} change${sync.refused === 1 ? '' : 's'} the cloud refused. They are kept on this device; the owner may need to publish the latest security rules (Settings → Cloud sync).` : sync.message}
+      <button
+        type="button"
+        className={`status-pill ${bad ? 'error' : signedOut ? 'offline' : busy ? 'busy' : 'online'}`}
+        title={signedOut ? why : `${why}\nTap to sync now.`}
+        onClick={() => {
+          if (signedOut) {
+            navigate('/settings');
+            return;
+          }
+          // Phones have no hover: a problem's reason shows as a message.
+          if (bad) app.toast(why, { tone: 'bad', ms: 12_000 });
+          void import('../sync/cloud').then((m) => m.syncNow()).catch(() => undefined);
+        }}
       >
         <span className="dot" />
         <CloudUpload size={14} aria-hidden="true" />
-        <span className="hide-phone">{sync.state === 'error' ? 'Sync problem' : sync.refused ? `${sync.refused} not synced` : pending ? `${pending} to sync` : 'Synced'}</span>
-      </span>
+        <span className="hide-phone">{label}</span>
+      </button>
     );
   }
   return (

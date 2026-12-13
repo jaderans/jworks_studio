@@ -297,6 +297,8 @@ img { max-width: 100%; display: block; }
   font-size: 0.8rem; font-weight: 700; padding: 6px 11px; border-radius: 999px;
   background: var(--surface); border: 1px solid var(--line); color: var(--ink-2);
 }
+button.status-pill { cursor: pointer; }
+button.status-pill:hover { border-color: var(--teal); }
 .status-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
 .status-pill.online .dot { background: var(--good); }
 .status-pill.offline .dot { background: var(--warn); }

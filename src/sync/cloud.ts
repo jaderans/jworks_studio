@@ -12,7 +12,7 @@ import { liveQuery, type Subscription } from 'dexie';
 import { alive, db, MANAGER_TABLES, SYNCED_TABLES, syncedTable, type SyncedTableName } from '../db/db';
 import { getLocal, setLocal } from '../db/local';
 import { isNewer } from '../services/backup';
-import { setSyncStatus, type CloudAccess } from './useSync';
+import { getSyncStatus, setSyncStatus, type CloudAccess } from './useSync';
 import type { CloudConfig } from './config';
 import type { AppRole, Member, Syncable } from '../db/types';
 
@@ -60,6 +60,36 @@ let started = false;
 
 const onlineHandler = () => schedulePush(500);
 
+/**
+ * A sync step that hasn't finished in this long counts as stuck. Firebase keeps
+ * retrying a write it can't send without ever failing it, so without a limit the
+ * sync would sit on "busy" for good with no reason given.
+ */
+export const STUCK_MS = 60_000;
+
+export class StuckError extends Error {}
+
+/** The step, or a StuckError saying which step got stuck. The step itself may still finish later. */
+export function withTimeout<T>(p: Promise<T>, what: string, ms = STUCK_MS): Promise<T> {
+  let timer = 0;
+  const late = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(
+      () =>
+        reject(
+          new StuckError(
+            `${what} has taken over a minute. Your work is safe on this device and sync tries again by itself. If it keeps happening, close the other JoshWorks Studio tabs and windows, then reload.`,
+          ),
+        ),
+      ms,
+    );
+  });
+  return Promise.race([p, late]).finally(() => window.clearTimeout(timer));
+}
+
+/** Bumped for every sign-in change, so a connection that finishes late never sets up an old sign-in. */
+let userSeq = 0;
+let retryTimer = 0;
+
 async function ensureFirebase(c: CloudConfig) {
   if (fbApp && cfg && JSON.stringify(cfg) === JSON.stringify(c)) return;
   await teardown(false);
@@ -83,6 +113,8 @@ async function teardown(signOutUser: boolean) {
   if (interval) window.clearInterval(interval);
   interval = null;
   window.removeEventListener('online', onlineHandler);
+  userSeq++;
+  window.clearTimeout(retryTimer);
   if (signOutUser && auth) await signOut(auth).catch(() => undefined);
   if (fbApp) await deleteApp(fbApp).catch(() => undefined);
   fbApp = null;
@@ -122,8 +154,17 @@ export async function startCloudSync(): Promise<void> {
   await ensureFirebase(c);
   started = true;
   lastPull = await getLocal<Record<string, number>>('lastPull', {});
-  setSyncStatus({ enabled: true, state: 'signed-out', message: 'Sign in to sync with the team.', ws: c.ws });
+  // Firebase answers "signed in or not" in a moment: until then it's connecting, not signed out.
+  setSyncStatus({ enabled: true, state: 'syncing', message: 'Connecting to the team…', ws: c.ws });
   authUnsub = onAuthStateChanged(auth!, (u) => void onUser(u));
+  const seq = userSeq;
+  window.setTimeout(() => {
+    if (seq === userSeq && started)
+      setSyncStatus({
+        state: 'error',
+        message: 'Firebase hasn’t said for over a minute whether you’re signed in. Your work is safe on this device. Reload the page; if it keeps happening, close the other JoshWorks Studio tabs and windows.',
+      });
+  }, STUCK_MS);
   window.addEventListener('online', onlineHandler);
 }
 
@@ -305,18 +346,30 @@ async function resolveAccess(user: User): Promise<CloudAccess | null> {
 async function onUser(user: User | null) {
   stopListeners();
   access = null;
+  const seq = ++userSeq;
+  window.clearTimeout(retryTimer);
   if (!user) {
     setSyncStatus({ enabled: true, state: 'signed-out', message: 'Sign in to sync with the team.', userEmail: null, access: null });
     return;
   }
   setSyncStatus({ enabled: true, state: 'syncing', message: 'Connecting to the team…', userEmail: user.email });
-  let a: CloudAccess | null;
   try {
-    a = await resolveAccess(user);
+    await withTimeout(connectUser(user, seq), 'Connecting to the team');
   } catch (e) {
+    if (seq !== userSeq) return;
+    // Never left on "busy" with no reason: say what went wrong (Sync now tries again).
     setSyncStatus({ state: 'error', message: friendlyError(e) });
-    return;
+    // Stuck rather than refused: try again in a minute.
+    if (e instanceof StuckError)
+      retryTimer = window.setTimeout(() => {
+        if (seq === userSeq && !access && auth?.currentUser === user) void onUser(user);
+      }, STUCK_MS);
   }
+}
+
+async function connectUser(user: User, seq: number) {
+  const a = await resolveAccess(user);
+  if (seq !== userSeq) return;
   if (!a || !a.active) {
     const login = (user.email ?? '').toLowerCase();
     const own = untagged(login);
@@ -346,6 +399,7 @@ async function onUser(user: User | null) {
     await setLocal('lastPullFor', who);
   }
   if (a.role === 'designer') await purgeForDesigner(a.memberId);
+  if (seq !== userSeq) return;
   setSyncStatus({ access: a, message: 'Syncing…', refused: 0, userEmail: a.email ?? user.email });
   startListeners(a);
   // Owner and managers: answers and signatures from client links come in live.
@@ -591,11 +645,12 @@ async function push() {
     return;
   }
   pushing = true;
-  setSyncStatus({ state: 'syncing', message: 'Uploading…' });
+  // After a problem the pill keeps saying so while it tries again, until an upload goes through.
+  if (getSyncStatus().state !== 'error') setSyncStatus({ state: 'syncing', message: 'Uploading…' });
   try {
     for (let i = 0; i < 50; i++) {
-      const n = await pushOnce();
-      if (n === 0 || (await countPending()) === 0) break;
+      const n = await withTimeout(pushOnce(), 'Uploading to the team');
+      if (n === 0 || (await withTimeout(countPending(), 'Counting the changes to upload')) === 0) break;
     }
     setSyncStatus({ state: 'ok', lastSyncAt: Date.now(), message: 'Up to date' });
   } catch (e) {
