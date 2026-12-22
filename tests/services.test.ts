@@ -413,7 +413,7 @@ describe('catalog version 7', () => {
     const ids = RETIRED.find((r) => r.version === 7)!.ids;
     await db.packages.bulkPut(ids.map((id, i) => ({ ...base, id, name: id, active: 1 as const, deleted: i === 0 ? (1 as const) : (0 as const), notes: i === 1 ? 'Our partner in Jaro' : '' })));
     // The print packages as version 6 shipped them; the studio rewrote the Full Print Collection's contents.
-    for (const c of PACKAGE_CHANGES) await db.packages.put({ ...(await db.packages.get(c.id))!, [c.field]: c.from } as Package);
+    for (const c of PACKAGE_CHANGES.filter((x) => x.version === 7)) await db.packages.put({ ...(await db.packages.get(c.id))!, [c.field]: c.from } as Package);
     const full = 'cat-print-media-packages-full-print-collection';
     await db.packages.update(full, { includes: ['Our own list'] });
     // Both contracts as version 6 shipped them; the studio wrote its own merch order questionnaire.
@@ -446,6 +446,32 @@ describe('catalog version 7', () => {
     expect(merch.covers).not.toMatch(/enamel|ID laces/);
     expect(merch.sections.find((x) => x.id === 'timeline')?.body).not.toMatch(/partner factories/);
     expect(merch.brief).toEqual(['Our own question?']);
+    expect(await loadCatalog()).toEqual({ added: 0, templates: 0, archived: 0, repriced: 0, updated: 0, revised: 0 });
+  });
+});
+
+describe('catalog version 8', () => {
+  it('gives a device on version 7 the studio’s button pin prices, archives the old rows and keeps a price the studio set', async () => {
+    await setup();
+    const id = (name: string) => `cat-merch-production-${name}`;
+    // Version 7 had 20–99 rows, a 25 mm size and dearer bulk rows; the studio set its own 44 mm bulk price.
+    const fresh = ['58', '44', '32'].map((mm) => id(`button-pins-${mm}-mm-10-99-pcs`));
+    const base = (await db.packages.get(fresh[0]))!;
+    await db.packages.bulkDelete(fresh);
+    const old = RETIRED.find((r) => r.version === 8)!.ids;
+    await db.packages.bulkPut(old.map((x) => ({ ...base, id: x, name: x })));
+    for (const [mm, price] of [['58', 28], ['44', 21], ['32', 18]] as const) {
+      await db.packages.update(id(`button-pins-${mm}-mm-100-pcs`), { price: toCents(price), turnaround: '5–7 working days' });
+    }
+    await setSetting('money', { ...(await getSetting('money')), catalogVersion: 7 });
+    expect((await catalogStatus()).needs).toBe(true);
+
+    const r = await loadCatalog();
+    expect(r).toEqual({ added: 3, templates: 0, archived: 5, repriced: 2, updated: 0, revised: 3 });
+    expect((await db.packages.bulkGet(old)).every((p) => p?.active === 0)).toBe(true);
+    expect((await db.packages.bulkGet(fresh)).map((p) => [p?.price, p?.active])).toEqual([[toCents(35), 1], [toCents(30), 1], [toCents(25), 1]]);
+    const bulk = await db.packages.bulkGet(['58', '44', '32'].map((mm) => id(`button-pins-${mm}-mm-100-pcs`)));
+    expect(bulk.map((p) => [p?.price, p?.turnaround])).toEqual([[toCents(25), '3–5 days'], [toCents(21), '3–5 days'], [toCents(15), '3–5 days']]);
     expect(await loadCatalog()).toEqual({ added: 0, templates: 0, archived: 0, repriced: 0, updated: 0, revised: 0 });
   });
 });

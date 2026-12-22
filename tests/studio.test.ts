@@ -16,6 +16,7 @@ import { SEED_TEMPLATES, STANDARD_TERMS, TEMPLATE_CHANGES } from '../src/domain/
 import { JOB_TYPES, typeFromTracker } from '../src/domain/jobs';
 import { CLIENT_KINDS, normalizeStage } from '../src/domain/clients';
 import { docTotals } from '../src/domain/pricing';
+import { DEFAULT_PRINT_SHOP } from '../src/domain/print';
 import { runSetup } from '../src/services/setup';
 import { applyTracker, previewTracker, DEFAULT_TRACKER_OPTIONS } from '../src/services/importTracker';
 import { newJob } from '../src/services/jobs';
@@ -301,7 +302,7 @@ describe('price list and contract templates', () => {
     for (const p of SEED_PACKAGES.filter((x) => x.category === 'Printing' || x.category === 'Merch production')) expect(p.name, p.name).not.toMatch(gone);
     // What stays: sintra menu boards, sticker labels, paper prints; button pins, sticker sheets, magnets, bookmarks, postcards, art prints.
     const names = SEED_PACKAGES.map((p) => p.name);
-    for (const n of ['Sintra board menu board, 3 mm', 'Business cards, matte, 2 sides (min. 100)', 'Button pins 58 mm (20–99 pcs)', 'Ref magnets 2 × 3 in (50+ pcs)', 'Art prints A4', 'Signage or storefront', 'Roll-up banner or standee']) expect(names, n).toContain(n);
+    for (const n of ['Sintra board menu board, 3 mm', 'Business cards, matte, 2 sides (min. 100)', 'Button pins 58 mm (10–99 pcs)', 'Ref magnets 2 × 3 in (50+ pcs)', 'Art prints A4', 'Signage or storefront', 'Roll-up banner or standee']) expect(names, n).toContain(n);
 
     // The print packages hold only what the studio designs and prints; devices take the new text where unedited.
     const kits = SEED_PACKAGES.filter((p) => p.category === 'Print media packages');
@@ -322,6 +323,28 @@ describe('price list and contract templates', () => {
     expect(text('tpl-merch-production')).not.toMatch(/enamel|acrylic|ID lace|shirt|tote|mug|tumbler|patch|factor/i);
     expect(tpl('tpl-merch-production').tagline).toBe('Pins, stickers & paper merch, designed and made for you');
     expect(TEMPLATE_CHANGES.filter((c) => c.version === 7).map((c) => c.id + ' ' + c.field)).toHaveLength(10);
+  });
+  it('prices button pins the same in merch production, the sticker & pin contract and general printing (version 8)', () => {
+    const find = (category: string, name: string) => SEED_PACKAGES.find((p) => p.category === category && p.name === name);
+    for (const [mm, each, bulk] of [['58', 35, 25], ['44', 30, 20], ['32', 25, 15]] as const) {
+      expect(find('Merch production', `Button pins ${mm} mm (10–99 pcs)`)).toMatchObject({ price: toCents(each), turnaround: '2–4 days' });
+      expect(find('Merch production', `Button pins ${mm} mm (100+ pcs)`)).toMatchObject({ price: toCents(bulk), turnaround: '3–5 days' });
+      expect(find('Stickers, pins & print merch', `Button pin ${mm} mm (min. 10)`)?.price).toBe(toCents(each));
+      expect(find('Stickers, pins & print merch', `Button pin ${mm} mm, bulk (100 or more)`)?.price).toBe(toCents(bulk));
+    }
+    // No 25 mm size and no 20-pin minimum anywhere.
+    expect(SEED_PACKAGES.filter((p) => /button pins? 25 mm|button pins .*20–99/i.test(p.name))).toEqual([]);
+    expect(RETIRED.find((r) => r.version === 8)?.ids).toEqual([
+      'cat-merch-production-button-pins-58-mm-20-99-pcs', 'cat-merch-production-button-pins-44-mm-20-99-pcs', 'cat-merch-production-button-pins-32-mm-20-99-pcs',
+      'cat-merch-production-button-pins-25-mm-20-99-pcs', 'cat-merch-production-button-pins-25-mm-100-pcs',
+    ]);
+    const pins = DEFAULT_PRINT_SHOP.products.find((p) => p.key === 'button-pins')!;
+    expect(pins.minQty).toBe(10);
+    expect(pins.sizes.map((x) => [x.name.split(' ')[0], x.price])).toEqual([['58', toCents(35)], ['44', toCents(30)], ['32', toCents(25)]]);
+    expect(pins.bulk).toEqual({ minQty: 100, prices: { '58mm': toCents(25), '44mm': toCents(20), '32mm': toCents(15) } });
+    const pay = SEED_TEMPLATES.find((t) => t.id === 'tpl-sticker-pins')!.sections.find((x) => x.id === 'payment')!.body;
+    expect(pay).toMatch(/10 button pins/);
+    expect(pay).toMatch(/58 mm ₱35, 44 mm ₱30 and 32 mm ₱25 each; from 100 pins of one size, the bulk price is ₱25, ₱20 and ₱15/);
   });
   it('moves old SMM pipeline stages to the general ones', () => {
     expect(normalizeStage('lead')).toBe('inquiry');

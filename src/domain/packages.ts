@@ -578,14 +578,12 @@ export const SEED_PACKAGES: CatalogSeed[] = [
   addon(MERCH, 'Tarpaulin rush (within 24 hours)', 200),
 
   // ----- Merch production (made by JoshWorks or its partners; per piece, by quantity; design is separate) -----
-  item(MAKE, 'merch', 'Button pins 58 mm (20–99 pcs)', 35, { unit: 'piece', turnaround: '3–5 working days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
-  item(MAKE, 'merch', 'Button pins 58 mm (100+ pcs)', 28, { unit: 'piece', turnaround: '5–7 working days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
-  item(MAKE, 'merch', 'Button pins 44 mm (20–99 pcs)', 30, { unit: 'piece', turnaround: '3–5 working days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
-  item(MAKE, 'merch', 'Button pins 44 mm (100+ pcs)', 22, { unit: 'piece', turnaround: '5–7 working days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
-  item(MAKE, 'merch', 'Button pins 32 mm (20–99 pcs)', 25, { unit: 'piece', turnaround: '3–5 working days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
-  item(MAKE, 'merch', 'Button pins 32 mm (100+ pcs)', 18, { unit: 'piece', turnaround: '5–7 working days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
-  item(MAKE, 'merch', 'Button pins 25 mm (20–99 pcs)', 22, { unit: 'piece', turnaround: '3–5 working days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
-  item(MAKE, 'merch', 'Button pins 25 mm (100+ pcs)', 15, { unit: 'piece', turnaround: '5–7 working days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
+  item(MAKE, 'merch', 'Button pins 58 mm (10–99 pcs)', 35, { unit: 'piece', turnaround: '2–4 days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
+  item(MAKE, 'merch', 'Button pins 58 mm (100+ pcs)', 25, { unit: 'piece', turnaround: '3–5 days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
+  item(MAKE, 'merch', 'Button pins 44 mm (10–99 pcs)', 30, { unit: 'piece', turnaround: '2–4 days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
+  item(MAKE, 'merch', 'Button pins 44 mm (100+ pcs)', 20, { unit: 'piece', turnaround: '3–5 days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
+  item(MAKE, 'merch', 'Button pins 32 mm (10–99 pcs)', 25, { unit: 'piece', turnaround: '2–4 days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
+  item(MAKE, 'merch', 'Button pins 32 mm (100+ pcs)', 15, { unit: 'piece', turnaround: '3–5 days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
   item(MAKE, 'stickers', 'Sticker sheet A4: standard matte or glossy vinyl', 60, { unit: 'piece', turnaround: '4–7 days', includes: 'Waterproof vinyl; Kiss cut; About 15 stickers of 2 × 2 in a sheet', notes: POS_RATES }),
   item(MAKE, 'stickers', 'Sticker sheet A4: premium matte or glossy vinyl', 80, { unit: 'piece', turnaround: '4–7 days', includes: 'Thicker premium vinyl; Kiss cut', notes: POS_RATES }),
   item(MAKE, 'stickers', 'Sticker sheet A4: satin, glitter or prismatic', 85, { unit: 'piece', turnaround: '4–7 days', includes: 'Premium finish; Kiss cut', notes: POS_RATES }),
@@ -983,8 +981,10 @@ export const SEED_PACKAGES: CatalogSeed[] = [
  *     and PVC ID printing; table tent, placemat, shelf talker, window decal, wayfinding, billboard, mural
  *     and vehicle wrap design; enamel pins, acrylic, ID laces, shirts, totes, mugs, tumblers, notebooks and
  *     patches made to order), and the print media packages hold only what the studio designs and prints.
+ * 8 = December 2026: button pins made to order match the sticker & pin contract (from 10 pins at ₱35, ₱30
+ *     and ₱25; ₱25, ₱20 and ₱15 each from 100), and the 25 mm size is retired.
  */
-export const CATALOG_VERSION = 7;
+export const CATALOG_VERSION = 8;
 
 /**
  * Prices changed by a catalog version. A device takes the new price only where the old one is still in
@@ -1012,6 +1012,12 @@ export const PRICE_CHANGES: { version: number; id: string; field?: 'price' | 'st
   // Version 6: ads management covers more work; a pin design costs the same as a sticker design.
   { version: 6, id: 'cat-add-ons-ads-management-smm', from: toCents(2500), to: toCents(5000) },
   { version: 6, id: 'cat-merch-button-pin-simple', from: toCents(100), to: toCents(130) },
+  // Version 8: button pins made to order at the studio's own bulk prices, as in the sticker & pin contract.
+  ...([
+    ['58', 28, 25],
+    ['44', 22, 20],
+    ['32', 18, 15],
+  ] as const).map(([mm, from, to]) => ({ version: 8, id: `cat-merch-production-button-pins-${mm}-mm-100-pcs`, from: toCents(from), to: toCents(to) })),
 ];
 
 /** The id an item of the price list gets from its section and name. */
@@ -1062,6 +1068,10 @@ export const RETIRED: { version: number; ids: string[] }[] = [
       ].map((n) => idOf(MAKE, n)),
     ],
   },
+  {
+    version: 8,
+    ids: ['Button pins 58 mm (20–99 pcs)', 'Button pins 44 mm (20–99 pcs)', 'Button pins 32 mm (20–99 pcs)', 'Button pins 25 mm (20–99 pcs)', 'Button pins 25 mm (100+ pcs)'].map((n) => idOf(MAKE, n)),
+  },
 ];
 
 /** The print media packages as versions 5 and 6 shipped them, with tarpaulins, signage and roll-up banners. */
@@ -1088,14 +1098,18 @@ const PRINT_PKG_V6: Record<string, { tagline?: string; includes: string; notes: 
  * What a package says (contents, line, notes) changed by a catalog version: a device takes the new text
  * only where the old one is still in place, so the studio's own wording stays.
  */
-export const PACKAGE_CHANGES: { version: number; id: string; field: 'includes' | 'tagline' | 'notes'; from: string | string[]; to: string | string[] }[] = Object.entries(PRINT_PKG_V6).flatMap(([name, old]) => {
-  const now = SEED_PACKAGES.find((p) => p.id === idOf(PRINT_PKG, name))!;
-  return [
-    { version: 7, id: now.id, field: 'includes' as const, from: old.includes.split(/\s*;\s*/).filter(Boolean), to: now.includes },
-    { version: 7, id: now.id, field: 'notes' as const, from: old.notes, to: now.notes },
-    ...(old.tagline ? [{ version: 7, id: now.id, field: 'tagline' as const, from: old.tagline, to: now.tagline }] : []),
-  ];
-});
+export const PACKAGE_CHANGES: { version: number; id: string; field: 'includes' | 'tagline' | 'notes' | 'turnaround'; from: string | string[]; to: string | string[] }[] = [
+  ...Object.entries(PRINT_PKG_V6).flatMap(([name, old]) => {
+    const now = SEED_PACKAGES.find((p) => p.id === idOf(PRINT_PKG, name))!;
+    return [
+      { version: 7, id: now.id, field: 'includes' as const, from: old.includes.split(/\s*;\s*/).filter(Boolean), to: now.includes },
+      { version: 7, id: now.id, field: 'notes' as const, from: old.notes, to: now.notes },
+      ...(old.tagline ? [{ version: 7, id: now.id, field: 'tagline' as const, from: old.tagline, to: now.tagline }] : []),
+    ];
+  }),
+  // Version 8: bulk button pins are ready as fast as in the sticker & pin contract.
+  ...['58', '44', '32'].map((mm) => ({ version: 8, id: idOf(MAKE, `Button pins ${mm} mm (100+ pcs)`), field: 'turnaround' as const, from: '5–7 working days', to: '3–5 days' })),
+];
 
 /** Categories in price-list order. */
 export const CATEGORIES = [...new Set(SEED_PACKAGES.map((p) => p.category as string))];
