@@ -7,11 +7,11 @@ import { setActor, setWriterDevice } from '../src/db/write';
 import { getSetting, setSetting } from '../src/db/settings';
 import { runSetup } from '../src/services/setup';
 import { catalogStatus, loadCatalog } from '../src/services/catalog';
-import { PRICE_CHANGES } from '../src/domain/packages';
+import { PACKAGE_CHANGES, PRICE_CHANGES, RETIRED } from '../src/domain/packages';
 import { TEMPLATE_CHANGES } from '../src/domain/contractTemplates';
 import { questionsOf } from '../src/domain/questionnaire';
 import { toCents } from '../src/lib/money';
-import type { ContractTemplate } from '../src/db/types';
+import type { ContractTemplate, Package } from '../src/db/types';
 import { applyReschedule, createPost, decideApproval, deletePost, movePost, previewReschedule, requestApproval, saveIdea, scheduleIdea, setStatus } from '../src/services/content';
 import { launchCampaign, blankCampaign, updateCampaign } from '../src/services/campaigns';
 import { newContract, newProposal, saveClient, savePackage } from '../src/services/clients';
@@ -350,7 +350,7 @@ describe('catalog version 5', () => {
     await setup();
     const NEW = ['Merch packages', 'Print media packages'];
     const added = alive(await db.packages.toArray()).filter(
-      (p) => NEW.includes(p.category ?? '') || ['Hand fan (pamaypay)', 'Water bottle', 'Billboard', 'Table tent', 'Extra catalog or booklet page'].includes(p.name),
+      (p) => NEW.includes(p.category ?? '') || ['Hand fan (pamaypay)', 'Water bottle', 'Digital menu screen (TV)', 'Lookbook (up to 12 pages)', 'Extra catalog or booklet page'].includes(p.name),
     );
     await db.packages.bulkDelete(added.map((p) => p.id));
     await db.contractTemplates.delete('tpl-print-media');
@@ -402,6 +402,51 @@ describe('catalog version 6', () => {
     expect(suggestTemplate(tpls, { jobType: 'Social Media Ads' })?.id).toBe('tpl-ads-design');
     expect(suggestTemplate(tpls, { jobType: 'Sticker Printing', student: true })?.id).toBe('tpl-sticker-pins');
     expect(await loadCatalog()).toMatchObject({ added: 0, templates: 0, repriced: 0, updated: 0 });
+  });
+});
+
+describe('catalog version 7', () => {
+  it('archives what the studio doesn’t make, and updates the print packages and two contracts where unedited, on a device on version 6', async () => {
+    await setup();
+    // Version 6 had the retired items; one the studio deleted, one it gave its own note.
+    const base = (await db.packages.get('cat-printing-posters-a3-full-color'))!;
+    const ids = RETIRED.find((r) => r.version === 7)!.ids;
+    await db.packages.bulkPut(ids.map((id, i) => ({ ...base, id, name: id, active: 1 as const, deleted: i === 0 ? (1 as const) : (0 as const), notes: i === 1 ? 'Our partner in Jaro' : '' })));
+    // The print packages as version 6 shipped them; the studio rewrote the Full Print Collection's contents.
+    for (const c of PACKAGE_CHANGES) await db.packages.put({ ...(await db.packages.get(c.id))!, [c.field]: c.from } as Package);
+    const full = 'cat-print-media-packages-full-print-collection';
+    await db.packages.update(full, { includes: ['Our own list'] });
+    // Both contracts as version 6 shipped them; the studio wrote its own merch order questionnaire.
+    for (const id of ['tpl-print-media', 'tpl-merch-production']) {
+      const t = (await db.contractTemplates.get(id))!;
+      const v6 = Object.fromEntries(TEMPLATE_CHANGES.filter((c) => c.version === 7 && c.id === id).map((c) => [c.field, c.from])) as Partial<ContractTemplate>;
+      await db.contractTemplates.put({ ...t, ...v6, ...(id === 'tpl-merch-production' ? { brief: ['Our own question?'] } : {}) });
+    }
+    await setSetting('money', { ...(await getSetting('money')), catalogVersion: 6 });
+    expect((await catalogStatus()).needs).toBe(true);
+
+    const r = await loadCatalog();
+    expect(r).toEqual({ added: 0, templates: 0, archived: ids.length - 1, repriced: 0, updated: 2, revised: 3 });
+    const items = await db.packages.bulkGet(ids);
+    expect(items.filter((p) => p?.active === 1 && p.deleted !== 1)).toEqual([]);
+    expect(items[0]).toMatchObject({ deleted: 1, active: 1 });
+    expect(items[1]?.notes).toBe('Our partner in Jaro');
+    expect(items[2]?.notes).toMatch(/^Archived: the studio doesn’t make or offer this anymore/);
+    const kit = (await db.packages.get('cat-print-media-packages-storefront-and-menu-kit'))!;
+    expect(kit.tagline).toBe('Menus, menu boards and counter pieces for a shop or café.');
+    expect(kit.includes).toContain('Digital menu screen (TV)');
+    expect(kit.notes).toBe('Items on the price list: ₱13,700 (student ₱12,300).');
+    expect(await db.packages.get(full)).toMatchObject({ includes: ['Our own list'], notes: 'Items on the price list: ₱24,800, ₱29,760 with the source files (student ₱20,700).' });
+    expect((await db.packages.get('cat-print-media-packages-business-print-kit'))?.includes).toContain('Certificate (one layout)');
+    const print = (await db.contractTemplates.get('tpl-print-media'))!;
+    expect(print.tagline).toBe('Posters, brochures, menus, menu boards & stationery');
+    expect(JSON.stringify(print.brief)).not.toMatch(/Billboard|Vehicle wrap/);
+    expect(print.sections.find((x) => x.id === 'files')?.body).toMatch(/doesn’t print tarpaulins/);
+    const merch = (await db.contractTemplates.get('tpl-merch-production'))!;
+    expect(merch.covers).not.toMatch(/enamel|ID laces/);
+    expect(merch.sections.find((x) => x.id === 'timeline')?.body).not.toMatch(/partner factories/);
+    expect(merch.brief).toEqual(['Our own question?']);
+    expect(await loadCatalog()).toEqual({ added: 0, templates: 0, archived: 0, repriced: 0, updated: 0, revised: 0 });
   });
 });
 

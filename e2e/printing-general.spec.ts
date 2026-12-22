@@ -44,13 +44,13 @@ test('general printing, its own prices, the price list, printing on a quote, and
   const ps = page.getByRole('dialog', { name: 'General printing prices' });
   await ps.getByLabel('Price of Menu boards A4 (8.3 × 11.7 in)').fill('160');
   await ps.getByRole('button', { name: 'Add a product' }).click();
-  const tarp = ps.locator('.shop-product').last();
-  await tarp.getByLabel('Product', { exact: true }).fill('Tarpaulin');
-  await tarp.getByLabel('Size of Tarpaulin').fill('2 × 3 ft');
-  await tarp.getByLabel('Price of Tarpaulin 2 × 3 ft').fill('180');
-  await tarp.getByRole('button', { name: 'Add an add-on' }).click();
-  await tarp.getByLabel('Add-on 1 of Tarpaulin').fill('With eyelets');
-  await tarp.getByLabel('With eyelets on Tarpaulin 2 × 3 ft').fill('20');
+  const cal = ps.locator('.shop-product').last();
+  await cal.getByLabel('Product', { exact: true }).fill('Desk calendar');
+  await cal.getByLabel('Size of Desk calendar').fill('A5');
+  await cal.getByLabel('Price of Desk calendar A5').fill('180');
+  await cal.getByRole('button', { name: 'Add an add-on' }).click();
+  await cal.getByLabel('Add-on 1 of Desk calendar').fill('With stand');
+  await cal.getByLabel('With stand on Desk calendar A5').fill('20');
   await page.screenshot({ path: `${SHOTS}/printing-prices.png` });
   await ps.getByRole('button', { name: 'Save prices' }).click();
   await expect(ps).toBeHidden();
@@ -58,9 +58,9 @@ test('general printing, its own prices, the price list, printing on a quote, and
   await d.getByRole('button', { name: 'General printing', exact: true }).click();
   await d.getByLabel('What to print').selectOption('menu-boards');
   await expect(d.getByLabel('Size', { exact: true }).locator('option', { hasText: 'A4 (8.3 × 11.7 in) · ₱160 each' })).toHaveCount(1);
-  await d.getByLabel('What to print').selectOption({ label: 'Tarpaulin · from ₱180' });
-  await d.getByLabel('With eyelets').check();
-  await expect(d.getByText('Tarpaulin, 2 × 3 ft · with eyelets: 1 × ₱200.00 = ₱200')).toBeVisible();
+  await d.getByLabel('What to print').selectOption({ label: 'Desk calendar · from ₱180' });
+  await d.getByLabel('With stand').check();
+  await expect(d.getByText('Desk calendar, A5 · with stand: 1 × ₱200.00 = ₱200')).toBeVisible();
   await d.getByRole('button', { name: 'Cancel' }).click();
 
   // The price list to send.

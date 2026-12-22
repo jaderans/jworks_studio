@@ -11,7 +11,7 @@ import { excelDate, money, parseTracker, percent, trackerPayments, type TrackerI
 import {
   birReturns, duplicateNumbers, earningsForJob, invoiceTotals, jobBalance, nextBirReturn, nextDocNumber, parseDocNo, payoutSummary, sharesOfNet, unsplitJobs,
 } from '../src/domain/money';
-import { CATEGORIES, PRICE_CHANGES, SEED_PACKAGES } from '../src/domain/packages';
+import { CATEGORIES, PACKAGE_CHANGES, PRICE_CHANGES, RETIRED, SEED_PACKAGES } from '../src/domain/packages';
 import { SEED_TEMPLATES, STANDARD_TERMS, TEMPLATE_CHANGES } from '../src/domain/contractTemplates';
 import { JOB_TYPES, typeFromTracker } from '../src/domain/jobs';
 import { CLIENT_KINDS, normalizeStage } from '../src/domain/clients';
@@ -226,15 +226,13 @@ describe('price list and contract templates', () => {
     for (const n of ['Hand fan (pamaypay)', 'Umbrella', 'Sports towel', 'Rubber wristband', 'Pennant flag', 'Photocards: set of 5', 'Mousepad', 'Desk mat', 'Phone case', 'Bookmarks: set of 3', 'Zipper pouch', 'Throw pillow', 'Water bottle']) {
       expect(item('Merch', n), n).toBeTruthy();
     }
-    // Large-format design costs more.
+    // Large-format design costs more; billboards, murals, wraps, decals and wayfinding are off the list (version 7).
     const stat = (n: string) => item('Print & stationery design', n);
-    expect([stat('Billboard')?.price, stat('Wall mural or wall graphics')?.price, stat('Vehicle wrap')?.price, stat('Window decal')?.price, stat('Wayfinding sign set (5 signs)')?.price]).toEqual(
-      [6000, 6500, 7500, 1500, 4500].map(toCents),
-    );
+    for (const n of ['Billboard', 'Wall mural or wall graphics', 'Vehicle wrap', 'Window decal', 'Wayfinding sign set (5 signs)', 'Table tent', 'Placemat', 'Shelf talker or wobbler']) expect(stat(n), n).toBeUndefined();
     expect(stat('Roll-up banner or standee')).toMatchObject({ price: toCents(1800), studentPrice: toCents(1400) });
     expect([stat('Menu board (wall or counter)')?.price, stat('Signage or storefront')?.price]).toEqual([toCents(2500), toCents(3000)]);
     expect(item('Add-ons', 'Tarpaulin / banner design')?.price).toBe(toCents(1200));
-    for (const n of ['Poster series (3 matching posters)', 'Catalog or booklet (8 pages)', 'Table tent', 'Digital menu screen (TV)', 'Door hanger', 'Lookbook (up to 12 pages)']) expect(stat(n), n).toBeTruthy();
+    for (const n of ['Poster series (3 matching posters)', 'Catalog or booklet (8 pages)', 'Digital menu screen (TV)', 'Door hanger', 'Lookbook (up to 12 pages)']) expect(stat(n), n).toBeTruthy();
     // The merch contract lists its packages above the single items; the print media contract its packages, items and printing.
     expect(SEED_TEMPLATES.find((t) => t.id === 'tpl-merch')?.categories).toEqual(['Merch packages', 'Merch', 'Add-ons', 'Ownership']);
     const printTpl = SEED_TEMPLATES.find((t) => t.id === 'tpl-print-media')!;
@@ -291,6 +289,39 @@ describe('price list and contract templates', () => {
     expect(typeFromTracker('Boosted post')).toBe('Social Media Ads');
     expect(typeFromTracker('Academic')).toBe('Academic');
     expect(typeFromTracker('Leaderboard tarp')).toBe('Print Media');
+  });
+  it('takes off what the studio doesn’t make or offer, and the print packages and contracts follow (version 7)', () => {
+    const retired = RETIRED.find((r) => r.version === 7)!.ids;
+    expect(retired).toHaveLength(32);
+    expect(new Set(retired).size).toBe(32);
+    expect(retired).toEqual(expect.arrayContaining(['cat-printing-tarpaulin-13-oz', 'cat-printing-pvc-id-cards-2-sides', 'cat-print-and-stationery-design-billboard', 'cat-merch-production-shirt-size-2xl-and-up', 'cat-merch-production-embroidered-patches-up-to-3-in-50-pcs']));
+    const ids = new Set(SEED_PACKAGES.map((p) => p.id));
+    for (const id of retired) expect(ids.has(id), id).toBe(false);
+    const gone = /tarpaulin|sintra board signage|acrylic|roll-up banner 2|x-banner|pvc|enamel|shaker|standee|id laces|shirt|tote|mug|tumbler|notebook|patch/i;
+    for (const p of SEED_PACKAGES.filter((x) => x.category === 'Printing' || x.category === 'Merch production')) expect(p.name, p.name).not.toMatch(gone);
+    // What stays: sintra menu boards, sticker labels, paper prints; button pins, sticker sheets, magnets, bookmarks, postcards, art prints.
+    const names = SEED_PACKAGES.map((p) => p.name);
+    for (const n of ['Sintra board menu board, 3 mm', 'Business cards, matte, 2 sides (min. 100)', 'Button pins 58 mm (20–99 pcs)', 'Ref magnets 2 × 3 in (50+ pcs)', 'Art prints A4', 'Signage or storefront', 'Roll-up banner or standee']) expect(names, n).toContain(n);
+
+    // The print packages hold only what the studio designs and prints; devices take the new text where unedited.
+    const kits = SEED_PACKAGES.filter((p) => p.category === 'Print media packages');
+    for (const p of kits) expect(p.includes.join(' '), p.name).not.toMatch(/tarpaulin|storefront signage|roll-up|large format/i);
+    expect(kits.find((p) => p.name === 'Storefront & Menu Kit')?.includes).toContain('Digital menu screen (TV)');
+    expect(PACKAGE_CHANGES.filter((c) => c.version === 7)).toHaveLength(7);
+    for (const c of PACKAGE_CHANGES) {
+      const p = SEED_PACKAGES.find((x) => x.id === c.id)!;
+      expect(p[c.field], `${c.id} ${c.field}`).toEqual(c.to);
+      expect(c.from).not.toEqual(c.to);
+    }
+
+    const tpl = (id: string) => SEED_TEMPLATES.find((t) => t.id === id)!;
+    const text = (id: string) => JSON.stringify([tpl(id).tagline, tpl(id).covers, tpl(id).phases, tpl(id).brief, tpl(id).sections]);
+    expect(text('tpl-print-media')).not.toMatch(/billboard|vehicle|wall mural|window decal|table tent|partner shop|large-format/i);
+    expect(tpl('tpl-print-media').sections.find((x) => x.id === 'files')?.body).toMatch(/doesn’t print tarpaulins, signage, acrylic, banners on stands or PVC IDs/);
+    expect(tpl('tpl-print-media').brief).toContain('Who prints it? :: JoshWorks prints it (business cards, flyers, posters, certificates, menus, menu boards and stickers) | Our own printer (please send their specs) | Not sure yet');
+    expect(text('tpl-merch-production')).not.toMatch(/enamel|acrylic|ID lace|shirt|tote|mug|tumbler|patch|factor/i);
+    expect(tpl('tpl-merch-production').tagline).toBe('Pins, stickers & paper merch, designed and made for you');
+    expect(TEMPLATE_CHANGES.filter((c) => c.version === 7).map((c) => c.id + ' ' + c.field)).toHaveLength(10);
   });
   it('moves old SMM pipeline stages to the general ones', () => {
     expect(normalizeStage('lead')).toBe('inquiry');

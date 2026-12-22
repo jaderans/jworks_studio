@@ -1,7 +1,7 @@
 import { alive, db } from '../db/db';
 import { audit, save, seeded } from '../db/write';
 import { getSetting, setSetting } from '../db/settings';
-import { CATALOG_VERSION, PRICE_CHANGES, SEED_PACKAGES } from '../domain/packages';
+import { CATALOG_VERSION, PACKAGE_CHANGES, PRICE_CHANGES, RETIRED, SEED_PACKAGES } from '../domain/packages';
 import { SEED_TEMPLATES, TEMPLATE_CHANGES } from '../domain/contractTemplates';
 import { upgradeTemplate } from '../domain/contractTemplatesV1';
 import type { ContractTemplate, Package } from '../db/types';
@@ -11,8 +11,9 @@ import type { ContractTemplate, Package } from '../db/types';
  * other devices load each new catalog version once from Documents: missing
  * items and templates are added, and a changed price or template detail is
  * taken only where the old one is still in place, so the studio's edits stay.
- * (Loading the first version archives the old SMM-only packages, never
- * deleting them, so old quotes still open.)
+ * (Loading the first version archives the old SMM-only packages, and a later
+ * version archives what the studio stopped offering, never deleting them, so
+ * old quotes still open.)
  */
 
 /** The catalog version this device has loaded (0 = never) and whether a newer one is waiting. */
@@ -31,13 +32,14 @@ const canonical = (v: unknown): string =>
 const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 
 /** Add the current catalog and templates. Existing items keep any edits; only missing ones are added. */
-export async function loadCatalog(opts: { archiveOld?: boolean } = {}): Promise<{ added: number; templates: number; archived: number; repriced: number; updated: number }> {
+export async function loadCatalog(opts: { archiveOld?: boolean } = {}): Promise<{ added: number; templates: number; archived: number; repriced: number; updated: number; revised: number }> {
   const from = (await getSetting('money')).catalogVersion ?? 0;
   let added = 0;
   let templates = 0;
   let archived = 0;
   let repriced = 0;
   let updated = 0;
+  let revised = 0;
   const existing = new Map((await db.packages.toArray()).map((p) => [p.id, p]));
   for (const seed of SEED_PACKAGES) {
     if (existing.has(seed.id)) continue;
@@ -49,6 +51,24 @@ export async function loadCatalog(opts: { archiveOld?: boolean } = {}): Promise<
       await save(db.packages, { ...old, active: 0 as const, notes: old.notes || 'Archived: replaced by the October 2026 price list.' });
       archived++;
     }
+  }
+  // Items a later version took off the price list (things the studio doesn't make or offer anymore).
+  for (const id of new Set(RETIRED.filter((x) => x.version > from).flatMap((x) => x.ids))) {
+    const p = existing.get(id);
+    if (!p || p.deleted === 1 || p.active !== 1) continue;
+    existing.set(id, await save(db.packages, { ...p, active: 0 as const, notes: p.notes || 'Archived: the studio doesn’t make or offer this anymore (December 2026).' }));
+    archived++;
+  }
+  // New package text from later versions, where the old text is still the one on this device.
+  const texts = PACKAGE_CHANGES.filter((x) => x.version > from);
+  for (const id of new Set(texts.map((x) => x.id))) {
+    const p = existing.get(id);
+    if (!p || p.deleted === 1) continue;
+    const patch: Partial<Package> = {};
+    for (const c of texts.filter((x) => x.id === id)) if (same(p[c.field] ?? '', c.from)) Object.assign(patch, { [c.field]: c.to });
+    if (!Object.keys(patch).length) continue;
+    existing.set(id, await save(db.packages, { ...p, ...patch }));
+    revised++;
   }
   // New prices from later versions, where the old price is still the one on this device.
   for (const c of PRICE_CHANGES.filter((x) => x.version > from)) {
@@ -80,8 +100,10 @@ export async function loadCatalog(opts: { archiveOld?: boolean } = {}): Promise<
   await setSetting('money', { ...money, catalogVersion: CATALOG_VERSION }, { seed: true });
   if (added || templates) await audit('price', 'package', null, `Loaded the price list (${added} items) and ${templates} contract templates`);
   if (repriced) await audit('price', 'package', null, `${repriced} price list items took the new prices of catalog version ${CATALOG_VERSION}`);
+  if (archived) await audit('price', 'package', null, `Archived ${archived} price list items the studio doesn't offer anymore`);
+  if (revised) await audit('price', 'package', null, `${revised} packages took the new contents of catalog version ${CATALOG_VERSION}`);
   await upgradeTemplates();
-  return { added, templates, archived, repriced, updated };
+  return { added, templates, archived, repriced, updated, revised };
 }
 
 /** 2 = the original questionnaires, the questionnaires for every commission type, and the October 2026 terms. */

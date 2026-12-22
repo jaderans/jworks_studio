@@ -586,22 +586,6 @@ export const SEED_PACKAGES: CatalogSeed[] = [
   item(MAKE, 'merch', 'Button pins 32 mm (100+ pcs)', 18, { unit: 'piece', turnaround: '5–7 working days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
   item(MAKE, 'merch', 'Button pins 25 mm (20–99 pcs)', 22, { unit: 'piece', turnaround: '3–5 working days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
   item(MAKE, 'merch', 'Button pins 25 mm (100+ pcs)', 15, { unit: 'piece', turnaround: '5–7 working days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
-  item(MAKE, 'merch', 'Enamel pins, soft enamel up to 1.25 in (50–99 pcs)', 180, {
-    unit: 'piece',
-    turnaround: '4–6 weeks after proof',
-    includes: 'Custom mold and colors; Rubber clutch back; Poly bag each',
-    notes: 'Partner factory: get their quote (mold, colors, shipping) first. Hard enamel, glitter, glow or bigger sizes are quoted per order.',
-  }),
-  item(MAKE, 'merch', 'Enamel pins, soft enamel up to 1.25 in (100+ pcs)', 135, {
-    unit: 'piece',
-    turnaround: '4–6 weeks after proof',
-    includes: 'Custom mold and colors; Rubber clutch back; Poly bag each',
-    notes: 'Partner factory: get their quote (mold, colors, shipping) first.',
-  }),
-  item(MAKE, 'merch', 'Acrylic keychains 2 in, double-sided (20–49 pcs)', 85, { unit: 'piece', turnaround: '7–14 days', includes: 'Clear acrylic 3 mm; Printed both sides; Ring or lobster clasp' }),
-  item(MAKE, 'merch', 'Acrylic keychains 2 in, double-sided (50+ pcs)', 65, { unit: 'piece', turnaround: '7–14 days', includes: 'Clear acrylic 3 mm; Printed both sides; Ring or lobster clasp' }),
-  item(MAKE, 'merch', 'Acrylic shaker keychains (20+ pcs)', 190, { unit: 'piece', turnaround: '10–14 days', includes: 'Two-layer acrylic; Glitter or charms inside; Ring or lobster clasp' }),
-  item(MAKE, 'merch', 'Acrylic standees 4–5 in (10+ pcs)', 180, { unit: 'piece', turnaround: '7–14 days', includes: 'Clear acrylic with base; Full-color print' }),
   item(MAKE, 'stickers', 'Sticker sheet A4: standard matte or glossy vinyl', 60, { unit: 'piece', turnaround: '4–7 days', includes: 'Waterproof vinyl; Kiss cut; About 15 stickers of 2 × 2 in a sheet', notes: POS_RATES }),
   item(MAKE, 'stickers', 'Sticker sheet A4: premium matte or glossy vinyl', 80, { unit: 'piece', turnaround: '4–7 days', includes: 'Thicker premium vinyl; Kiss cut', notes: POS_RATES }),
   item(MAKE, 'stickers', 'Sticker sheet A4: satin, glitter or prismatic', 85, { unit: 'piece', turnaround: '4–7 days', includes: 'Premium finish; Kiss cut', notes: POS_RATES }),
@@ -610,23 +594,11 @@ export const SEED_PACKAGES: CatalogSeed[] = [
   item(MAKE, 'stickers', 'Sticker sheet A4: transparent (clear)', 100, { unit: 'piece', turnaround: '4–7 days', includes: 'Clear vinyl; Kiss cut', notes: POS_RATES }),
   addon(MAKE, 'Die cut (per A4 sheet)', 10, { unit: 'piece', notes: POS_RATES }),
   addon(MAKE, 'Peel-off sheet cut: kiss + die (per A4 sheet)', 17, { unit: 'piece', notes: POS_RATES }),
-  item(MAKE, 'merch', 'ID laces, full-color sublimation (50–99 pcs)', 85, { unit: 'piece', turnaround: '10–14 days', includes: '3/4 in polyester; Printed both sides; Metal hook', notes: 'Partner supplier. ID cards are separate (Printing).' }),
-  item(MAKE, 'merch', 'ID laces, full-color sublimation (100+ pcs)', 65, { unit: 'piece', turnaround: '10–14 days', includes: '3/4 in polyester; Printed both sides; Metal hook', notes: 'Partner supplier.' }),
-  item(MAKE, 'merch', 'Shirts + DTF print, front (12–49 pcs)', 380, { unit: 'piece', turnaround: '7–10 days', includes: 'Cotton shirt, S–XL; Full-color print up to A4; Your shirt color', notes: PARTNER }),
-  item(MAKE, 'merch', 'Shirts + DTF print, front and back (12–49 pcs)', 480, { unit: 'piece', turnaround: '7–10 days', includes: 'Cotton shirt, S–XL; Full-color prints up to A4, front and back', notes: PARTNER }),
-  item(MAKE, 'merch', 'Shirts + DTF print, front (50+ pcs)', 330, { unit: 'piece', turnaround: '10–14 days', includes: 'Cotton shirt, S–XL; Full-color print up to A4', notes: PARTNER }),
-  item(MAKE, 'merch', 'Full sublimation shirts, dri-fit (12+ pcs)', 480, { unit: 'piece', turnaround: '10–14 days', includes: 'All-over print; Dri-fit fabric; Round neck', notes: PARTNER }),
-  addon(MAKE, 'Shirt size 2XL and up', 50, { unit: 'piece' }),
-  item(MAKE, 'merch', 'Canvas tote bags + print (20+ pcs)', 230, { unit: 'piece', turnaround: '7–10 days', includes: 'Canvas tote 12 × 14 in; Full-color print, one side', notes: PARTNER }),
-  item(MAKE, 'merch', 'Sublimation mugs 11 oz, full wrap (12+ pcs)', 180, { unit: 'piece', turnaround: '5–7 days', includes: 'White ceramic mug; Full-wrap print; Gift box', notes: PARTNER }),
-  item(MAKE, 'merch', 'Tumblers with print, 20 oz (12+ pcs)', 350, { unit: 'piece', turnaround: '7–10 days', includes: 'Stainless steel; Wrap or logo print', notes: PARTNER }),
   item(MAKE, 'merch', 'Ref magnets 2 × 3 in (50+ pcs)', 30, { unit: 'piece', turnaround: '5–7 days', includes: 'Full-color print; Flexible magnet' }),
   item(MAKE, 'merch', 'Bookmarks 2 × 6 in, laminated (50+ pcs)', 18, { unit: 'piece', turnaround: '3–5 days', includes: 'Full color, both sides; Matte or glossy laminate' }),
   item(MAKE, 'merch', 'Postcards 4 × 6 in (20+ pcs)', 25, { unit: 'piece', turnaround: '3–5 days', includes: 'Full color on 300 gsm card' }),
   item(MAKE, 'merch', 'Art prints A5', 50, { unit: 'piece', turnaround: '2–3 days', includes: 'Full color on matte or glossy card' }),
   item(MAKE, 'merch', 'Art prints A4', 80, { unit: 'piece', turnaround: '2–3 days', includes: 'Full color on matte or glossy card' }),
-  item(MAKE, 'merch', 'Notebooks A5 with custom cover (20+ pcs)', 160, { unit: 'piece', turnaround: '7–10 days', includes: 'Printed cover; 80 ruled or plain pages', notes: PARTNER }),
-  item(MAKE, 'merch', 'Embroidered patches up to 3 in (50+ pcs)', 95, { unit: 'piece', turnaround: '3–4 weeks', includes: 'Up to 7 thread colors; Iron-on or sew-on back', notes: 'Partner factory: confirm their quote first.' }),
   addon(MAKE, 'Pin back upgrade: magnet, keychain, mirror or bottle opener', 15, { unit: 'piece' }),
   addon(MAKE, 'Individual packing: backing card + sleeve (from)', 12, { unit: 'piece', notes: 'POS rate card: small ₱11–14, medium ₱13–16, large ₱16–19; full packs ₱17–27.' }),
   addon(MAKE, 'Physical sample before the full run (from)', 200),
@@ -677,17 +649,17 @@ export const SEED_PACKAGES: CatalogSeed[] = [
     turnaround: '7–10 days',
     tagline: 'Marketing print for a shop, office or org.',
     includes:
-      '6 print designs; Poster and flyer (2 layouts); Trifold brochure (6 panels); Business card (2 sides); 1-page menu or price list; Roll-up banner or standee; 2 concepts per design; 2 revision rounds per item, not transferable between items; First concepts within 5 days; Print-ready PDF with bleed + PNG for sharing',
-    notes: 'Items on the price list: ₱8,000 (student ₱6,450).',
+      '6 print designs; Poster and flyer (2 layouts); Trifold brochure (6 panels); Business card (2 sides); 1-page menu or price list; Certificate (one layout); 2 concepts per design; 2 revision rounds per item, not transferable between items; First concepts within 5 days; Print-ready PDF with bleed + PNG for sharing',
+    notes: 'Items on the price list: ₱6,800 (student ₱5,500).',
   }),
   item(PRINT_PKG, 'other', 'Storefront & Menu Kit', 11800, {
     student: 9000,
     revisions: 2,
     turnaround: '10–14 days',
-    tagline: 'Menus, signage and large format for a storefront.',
+    tagline: 'Menus, menu boards and counter pieces for a shop or café.',
     includes:
-      '10 print designs; Everything in the Business Print Kit, with a menu of up to 4 pages; Menu board (wall or counter); Storefront signage; Tarpaulin or banner; Loyalty or gift card; 3 concepts for menus and signage, 2 for the rest; 2 revision rounds per item, not transferable between items; First concepts within 7 days; Mockups on your storefront photos; Print-ready PDF with bleed',
-    notes: 'Items on the price list: ₱17,200 since the large-format raise. Check this price.',
+      '10 print designs; Everything in the Business Print Kit, with a menu of up to 4 pages; Menu board (wall or counter), ready to print on sintra board; Digital menu screen (TV); Price tags or hang tags; Loyalty or gift card; 3 concepts for menus and menu boards, 2 for the rest; 2 revision rounds per item, not transferable between items; First concepts within 7 days; Mockups of the menu and menu board; Print-ready PDF with bleed',
+    notes: 'Items on the price list: ₱13,700 (student ₱12,300).',
   }),
   item(PRINT_PKG, 'other', 'Full Print Collection', 19800, {
     student: 15000,
@@ -695,8 +667,8 @@ export const SEED_PACKAGES: CatalogSeed[] = [
     turnaround: '14–21 days',
     tagline: 'Every printed piece, with source files and print coordination.',
     includes:
-      '16 print designs; Everything in the Storefront & Menu Kit; Letterhead and envelope; Certificate; 12-month calendar; 8-page catalog or booklet; 5 matching social media graphics; 3 concepts per design; 3 revision rounds per item, not transferable between items; First concepts within 10 days; Editable source files (AI / INDD); Print coordination with our partner shop: quotes and proof checks',
-    notes: 'Items on the price list: ₱27,700, ₱33,200 with the source files, since the large-format raise. Check this price.',
+      '16 print designs; Everything in the Storefront & Menu Kit; Letterhead and envelope; Presentation folder (with pocket); 12-month calendar; 8-page catalog or booklet; 5 matching social media graphics; 3 concepts per design; 3 revision rounds per item, not transferable between items; First concepts within 10 days; Editable source files (AI / INDD); Print coordination: business cards, flyers, posters, menu boards and stickers printed by us at our printing prices, and files checked for your printer for the rest',
+    notes: 'Items on the price list: ₱24,800, ₱29,760 with the source files (student ₱20,700).',
   }),
 
   // ----- Print & stationery design -----
@@ -724,18 +696,10 @@ export const SEED_PACKAGES: CatalogSeed[] = [
   item(STAT, 'other', 'Menu: up to 4 pages', 3500, { revisions: 3, turnaround: '5–7 days', includes: 'Cover and inside pages; Photos placed; Print-ready PDF' }),
   item(STAT, 'other', 'Menu board (wall or counter)', 2500, { revisions: 2, turnaround: '3–5 days', includes: 'Large-format layout; Ready for sintra or tarpaulin' }),
   item(STAT, 'other', 'Digital menu screen (TV)', 1500, { revisions: 2, turnaround: '3–5 days', includes: 'Sized for your TV, landscape or portrait; PNG for a USB or player' }),
-  item(STAT, 'other', 'Table tent', 500, { revisions: 2, turnaround: '2–3 days', includes: 'Both sides; Printer’s dieline' }),
-  item(STAT, 'other', 'Placemat', 800, { revisions: 2, turnaround: '2–4 days' }),
   item(STAT, 'other', 'Price tags or hang tags', 400, { revisions: 2, turnaround: '2–3 days', includes: 'Front and back; Hole and cut line' }),
-  item(STAT, 'other', 'Shelf talker or wobbler', 500, { revisions: 2, turnaround: '2–3 days' }),
   // Signage & large format
   item(STAT, 'other', 'Signage or storefront', 3000, { revisions: 2, turnaround: '4–6 days', includes: 'Shop sign layout; Mockup on your storefront photo' }),
   item(STAT, 'other', 'Roll-up banner or standee', 1800, { student: 1400, revisions: 2, turnaround: '2–4 days' }),
-  item(STAT, 'other', 'Window decal', 1500, { student: 1100, revisions: 2, turnaround: '3–5 days', includes: 'Layout to your glass measurements; Mockup on your window photo' }),
-  item(STAT, 'other', 'Wayfinding sign set (5 signs)', 4500, { student: 3400, revisions: 2, turnaround: '5–7 days', includes: '5 directional or room signs in one system; Icons and arrows; Print-ready PDF' }),
-  item(STAT, 'other', 'Billboard', 6000, { revisions: 3, turnaround: '5–7 days', includes: 'Layout for the billboard size; Mockup on site; Print-ready file at the printer’s resolution' }),
-  item(STAT, 'other', 'Wall mural or wall graphics', 6500, { student: 5000, revisions: 3, turnaround: '7–10 days', includes: 'Layout to your wall measurements; Mockup on your wall photo; Print-ready file' }),
-  item(STAT, 'other', 'Vehicle wrap', 7500, { revisions: 3, turnaround: '7–10 days', includes: 'Both sides, back and hood; Mockup on your vehicle; Print-ready file' }),
   item(STAT, 'other', 'Social media graphics: set of 5', 1500, { student: 1100, revisions: 2, turnaround: '3–5 days' }),
   item(STAT, 'other', 'Book cover (front, spine, back)', 4500, { student: 3500, revisions: 3, turnaround: '7–10 days' }),
   item(STAT, 'other', 'Album or single cover art', 2500, { student: 1900, revisions: 3, turnaround: '5–7 days' }),
@@ -752,19 +716,13 @@ export const SEED_PACKAGES: CatalogSeed[] = [
   item(PRINT, 'stickers', 'Sticker labels A4: transparent (clear)', 100, { unit: 'piece', turnaround: '4–7 days', includes: 'One A4 sheet; Kiss cut', notes: POS_RATES }),
   addon(PRINT, 'Die-cut labels (per A4 sheet)', 10, { unit: 'piece', notes: POS_RATES }),
   item(PRINT, 'other', 'Photo paper print A4, glossy', 50, { unit: 'piece', turnaround: '1–2 days', notes: POS_RATES }),
-  item(PRINT, 'other', 'Tarpaulin, 13 oz', 22, { unit: 'sqft', turnaround: '1–2 days', includes: 'Full color; Eyelets on request', notes: `${PARTNER} 10 oz is cheaper; 18 oz or backlit costs more.` }),
   item(PRINT, 'other', 'Sintra board menu board, 3 mm', 120, { unit: 'sqft', turnaround: '2–4 days', includes: 'Printed sticker on 3 mm sintra; Laminated; Cut to size', notes: PARTNER }),
-  item(PRINT, 'other', 'Sintra board signage, 5 mm', 150, { unit: 'sqft', turnaround: '3–5 days', includes: 'Printed sticker on 5 mm sintra; Laminated; Cut to size', notes: PARTNER }),
-  item(PRINT, 'other', 'Acrylic sign with print (from)', 450, { unit: 'sqft', turnaround: '5–7 days', includes: 'Clear or white acrylic; UV print or sticker', notes: PARTNER }),
-  item(PRINT, 'other', 'Roll-up banner 2 × 5 ft (print + stand)', 1800, { unit: 'piece', turnaround: '2–3 days', includes: 'Print; Aluminum stand; Carry bag', notes: PARTNER }),
-  item(PRINT, 'other', 'X-banner 2 × 5 ft (print + stand)', 1200, { unit: 'piece', turnaround: '2–3 days', includes: 'Print; X-stand', notes: PARTNER }),
   item(PRINT, 'other', 'Business cards, matte, 2 sides (min. 100)', 4.5, { unit: 'piece', turnaround: '2–3 days', notes: PARTNER }),
   item(PRINT, 'other', 'Business cards, laminated or textured (min. 100)', 6.5, { unit: 'piece', turnaround: '3–4 days', notes: PARTNER }),
   item(PRINT, 'other', 'Flyers A5, full color (min. 100)', 8, { unit: 'piece', turnaround: '2–3 days', notes: PARTNER }),
   item(PRINT, 'other', 'Flyers A4, full color (min. 50)', 15, { unit: 'piece', turnaround: '2–3 days', notes: PARTNER }),
   item(PRINT, 'other', 'Posters A3, full color', 45, { unit: 'piece', turnaround: '1–2 days', notes: PARTNER }),
   item(PRINT, 'other', 'Certificates on specialty paper', 25, { unit: 'piece', turnaround: '1–2 days', notes: PARTNER }),
-  item(PRINT, 'other', 'PVC ID cards, 2 sides', 75, { unit: 'piece', turnaround: '3–5 days', notes: PARTNER }),
   item(PRINT, 'other', 'Menus A4, laminated', 60, { unit: 'piece', turnaround: '1–2 days', notes: PARTNER }),
   addon(PRINT, 'Delivery or installation in Iloilo City (from)', 300),
 
@@ -1021,8 +979,12 @@ export const SEED_PACKAGES: CatalogSeed[] = [
  * 6 = December 2026: social media ads design (4 packages, 2 monthly refresh plans, single ads), ads &
  *     management plans by account (1 to 4), sticker & pin packages and print merch, ads management
  *     ₱5,000 a month, a pin design priced like a sticker design, and three agreements for them.
+ * 7 = December 2026: what the studio doesn't make or offer is retired (tarpaulin, signage, acrylic, banner
+ *     and PVC ID printing; table tent, placemat, shelf talker, window decal, wayfinding, billboard, mural
+ *     and vehicle wrap design; enamel pins, acrylic, ID laces, shirts, totes, mugs, tumblers, notebooks and
+ *     patches made to order), and the print media packages hold only what the studio designs and prints.
  */
-export const CATALOG_VERSION = 6;
+export const CATALOG_VERSION = 7;
 
 /**
  * Prices changed by a catalog version. A device takes the new price only where the old one is still in
@@ -1051,6 +1013,89 @@ export const PRICE_CHANGES: { version: number; id: string; field?: 'price' | 'st
   { version: 6, id: 'cat-add-ons-ads-management-smm', from: toCents(2500), to: toCents(5000) },
   { version: 6, id: 'cat-merch-button-pin-simple', from: toCents(100), to: toCents(130) },
 ];
+
+/** The id an item of the price list gets from its section and name. */
+const idOf = (category: string, name: string) => `cat-${slug(category)}-${slug(name)}`;
+
+/** Items a catalog version takes off the price list: archived on devices that have them (old quotes still open), whatever was edited. */
+export const RETIRED: { version: number; ids: string[] }[] = [
+  {
+    version: 7,
+    ids: [
+      ...[
+        'Tarpaulin, 13 oz',
+        'Sintra board signage, 5 mm',
+        'Acrylic sign with print (from)',
+        'Roll-up banner 2 × 5 ft (print + stand)',
+        'X-banner 2 × 5 ft (print + stand)',
+        'PVC ID cards, 2 sides',
+      ].map((n) => idOf(PRINT, n)),
+      ...[
+        'Table tent',
+        'Placemat',
+        'Shelf talker or wobbler',
+        'Window decal',
+        'Wayfinding sign set (5 signs)',
+        'Billboard',
+        'Wall mural or wall graphics',
+        'Vehicle wrap',
+      ].map((n) => idOf(STAT, n)),
+      ...[
+        'Enamel pins, soft enamel up to 1.25 in (50–99 pcs)',
+        'Enamel pins, soft enamel up to 1.25 in (100+ pcs)',
+        'Acrylic keychains 2 in, double-sided (20–49 pcs)',
+        'Acrylic keychains 2 in, double-sided (50+ pcs)',
+        'Acrylic shaker keychains (20+ pcs)',
+        'Acrylic standees 4–5 in (10+ pcs)',
+        'ID laces, full-color sublimation (50–99 pcs)',
+        'ID laces, full-color sublimation (100+ pcs)',
+        'Shirts + DTF print, front (12–49 pcs)',
+        'Shirts + DTF print, front and back (12–49 pcs)',
+        'Shirts + DTF print, front (50+ pcs)',
+        'Full sublimation shirts, dri-fit (12+ pcs)',
+        'Shirt size 2XL and up',
+        'Canvas tote bags + print (20+ pcs)',
+        'Sublimation mugs 11 oz, full wrap (12+ pcs)',
+        'Tumblers with print, 20 oz (12+ pcs)',
+        'Notebooks A5 with custom cover (20+ pcs)',
+        'Embroidered patches up to 3 in (50+ pcs)',
+      ].map((n) => idOf(MAKE, n)),
+    ],
+  },
+];
+
+/** The print media packages as versions 5 and 6 shipped them, with tarpaulins, signage and roll-up banners. */
+const PRINT_PKG_V6: Record<string, { tagline?: string; includes: string; notes: string }> = {
+  'Business Print Kit': {
+    includes:
+      '6 print designs; Poster and flyer (2 layouts); Trifold brochure (6 panels); Business card (2 sides); 1-page menu or price list; Roll-up banner or standee; 2 concepts per design; 2 revision rounds per item, not transferable between items; First concepts within 5 days; Print-ready PDF with bleed + PNG for sharing',
+    notes: 'Items on the price list: ₱8,000 (student ₱6,450).',
+  },
+  'Storefront & Menu Kit': {
+    tagline: 'Menus, signage and large format for a storefront.',
+    includes:
+      '10 print designs; Everything in the Business Print Kit, with a menu of up to 4 pages; Menu board (wall or counter); Storefront signage; Tarpaulin or banner; Loyalty or gift card; 3 concepts for menus and signage, 2 for the rest; 2 revision rounds per item, not transferable between items; First concepts within 7 days; Mockups on your storefront photos; Print-ready PDF with bleed',
+    notes: 'Items on the price list: ₱17,200 since the large-format raise. Check this price.',
+  },
+  'Full Print Collection': {
+    includes:
+      '16 print designs; Everything in the Storefront & Menu Kit; Letterhead and envelope; Certificate; 12-month calendar; 8-page catalog or booklet; 5 matching social media graphics; 3 concepts per design; 3 revision rounds per item, not transferable between items; First concepts within 10 days; Editable source files (AI / INDD); Print coordination with our partner shop: quotes and proof checks',
+    notes: 'Items on the price list: ₱27,700, ₱33,200 with the source files, since the large-format raise. Check this price.',
+  },
+};
+
+/**
+ * What a package says (contents, line, notes) changed by a catalog version: a device takes the new text
+ * only where the old one is still in place, so the studio's own wording stays.
+ */
+export const PACKAGE_CHANGES: { version: number; id: string; field: 'includes' | 'tagline' | 'notes'; from: string | string[]; to: string | string[] }[] = Object.entries(PRINT_PKG_V6).flatMap(([name, old]) => {
+  const now = SEED_PACKAGES.find((p) => p.id === idOf(PRINT_PKG, name))!;
+  return [
+    { version: 7, id: now.id, field: 'includes' as const, from: old.includes.split(/\s*;\s*/).filter(Boolean), to: now.includes },
+    { version: 7, id: now.id, field: 'notes' as const, from: old.notes, to: now.notes },
+    ...(old.tagline ? [{ version: 7, id: now.id, field: 'tagline' as const, from: old.tagline, to: now.tagline }] : []),
+  ];
+});
 
 /** Categories in price-list order. */
 export const CATEGORIES = [...new Set(SEED_PACKAGES.map((p) => p.category as string))];

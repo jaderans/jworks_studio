@@ -7,9 +7,11 @@ import { catalogStatus, loadCatalog } from '../../services/catalog';
 import { SEED_TEMPLATES } from '../../domain/contractTemplates';
 
 const PACKAGES_V5 =
-  'Merch packages (Starter, Essentials, Signature and Full Collection) and 13 new merch items such as hand fans, umbrellas, photocards, mousepads and phone cases; the new Print Media Design Agreement with 4 print packages and 20 new print items such as poster series, catalogs, table tents, digital menu screens, billboards, wall murals and vehicle wraps; and higher large-format design prices (menu boards, signage, roll-ups, tarpaulins).';
+  'Merch packages (Starter, Essentials, Signature and Full Collection) and 13 new merch items such as hand fans, umbrellas, photocards, mousepads and phone cases; the new Print Media Design Agreement with 4 print packages and new print items such as poster series, catalogs, lookbooks and digital menu screens; and higher design prices for menu boards, signage, roll-ups and tarpaulins.';
 const ADS_V6 =
   'Social media ads: the Social Media Ads Design Agreement (4 ads packages, 2 monthly ad refresh plans, single static, carousel and video ads) and the Social Media Ads & Management Agreement (plans for 1 to 4 accounts, an extra-account add-on); the Stickers, Pins & Print Merch Agreement with 4 sticker & pin packages, button pins, bookmarks, photocards and postcards; ads management at ₱5,000 a month and a simple pin design at ₱130, like a sticker design.';
+const RETIRED_V7 =
+  'What the studio doesn’t make or offer comes off the price list: tarpaulin, signage, acrylic, roll-up, X-banner and PVC ID printing; table tent, placemat, shelf talker, window decal, wayfinding, billboard, mural and vehicle wrap design; and enamel pins, acrylic keychains and standees, ID laces, shirts, totes, mugs, tumblers, notebooks and patches made to order. They are archived, so old quotes still open. The print packages hold menu boards, menu screens, price tags and certificates instead of tarpaulins, signage and roll-up banners, and the Print Media and Merch Production contracts change to match.';
 const STICKERS = 'Sticker design prices of ₱130 simple and ₱250 detailed a design, as on the POS.';
 const ACADEMIC =
   'Academic commissions: thesis and research brochures, proposal-defense, class report and lecture slides, slide templates, reviewers, capstone logos and a Thesis Defense Kit (slides, poster and brochure), with student prices; the Thesis & Research contract becomes Academic & Thesis Visuals.';
@@ -21,13 +23,13 @@ export function CatalogBanner() {
   const [busy, setBusy] = useState(false);
   if (!status?.needs || !app.can('money')) return null;
   const v = status.version;
-  const title = v < 1 ? 'Load the current price list and contract templates' : v < 2 ? 'New: 9 contract templates and 14 price list sections' : v < 5 ? 'New: merch packages and the Print Media contract' : 'New: social media ads and the sticker & pin contract';
+  const title = v < 1 ? 'Load the current price list and contract templates' : v < 2 ? 'New: 9 contract templates and 14 price list sections' : v < 5 ? 'New: merch packages and the Print Media contract' : v < 6 ? 'New: social media ads and the sticker & pin contract' : 'Price list update: what the studio doesn’t make or offer comes off';
   const body =
     v < 1
       ? `Adds the price list (business and student prices, add-ons, ownership, merch production, printing, kits, academic work and video) and the ${SEED_TEMPLATES.length} contract templates. The old SMM-only packages are archived, so old quotes still open.`
       : v < 2
-        ? `Merch Production, Packaging & Labels, Illustration & Mascot, Design Retainer, Weddings & Celebrations, Academic & Thesis Visuals, Company Profile & Pitch Deck, Government & LGU, and Print Media Design, each with its prices; plus situation kits, stationery, printing (sintra menu boards, sticker labels, tarps), video, and sticker design prices that match the POS. ${ACADEMIC} ${PACKAGES_V5} ${ADS_V6} Items you edited stay as they are.`
-        : `${[v < 3 ? ACADEMIC : '', v < 4 ? STICKERS : '', v < 5 ? PACKAGES_V5 : '', ADS_V6].filter(Boolean).join(' ')} Items you edited stay as they are.`;
+        ? `Merch Production, Packaging & Labels, Illustration & Mascot, Design Retainer, Weddings & Celebrations, Academic & Thesis Visuals, Company Profile & Pitch Deck, Government & LGU, and Print Media Design, each with its prices; plus situation kits, stationery, printing (sintra menu boards, sticker labels, business cards, flyers), video, and sticker design prices that match the POS. ${ACADEMIC} ${PACKAGES_V5} ${ADS_V6} ${RETIRED_V7} Items you edited stay as they are.`
+        : `${[v < 3 ? ACADEMIC : '', v < 4 ? STICKERS : '', v < 5 ? PACKAGES_V5 : '', v < 6 ? ADS_V6 : '', RETIRED_V7].filter(Boolean).join(' ')} Items you edited stay as they are.`;
   return (
     <Callout tone="info" title={title}>
       <div className="row wrap between">
@@ -39,7 +41,14 @@ export function CatalogBanner() {
             setBusy(true);
             try {
               const r = await loadCatalog();
-              const extra = [r.repriced ? `${r.repriced} prices updated` : '', r.updated ? `${r.updated} template${r.updated === 1 ? '' : 's'} updated` : ''].filter(Boolean).join('; ');
+              const extra = [
+                r.repriced ? `${r.repriced} prices updated` : '',
+                r.revised ? `${r.revised} package${r.revised === 1 ? '' : 's'} updated` : '',
+                r.updated ? `${r.updated} template${r.updated === 1 ? '' : 's'} updated` : '',
+                r.archived ? `${r.archived} item${r.archived === 1 ? '' : 's'} archived` : '',
+              ]
+                .filter(Boolean)
+                .join('; ');
               app.toast(`Added ${r.added} price list items${r.templates ? ` and ${r.templates} contract templates` : ''}${extra ? `. ${extra}` : ''}`, { tone: 'good', ms: 8000 });
             } finally {
               setBusy(false);

@@ -65,7 +65,7 @@ test('merch packages and the print media contract', async ({ page }) => {
     /Print Media Design Agreement/,
     [
       { section: /^Print media packages/, name: /Business Print Kit/ },
-      { section: /^Print & stationery design/, name: /Billboard.*₱6,000/ },
+      { section: /^Print & stationery design/, name: /Menu board \(wall or counter\).*₱2,500/ },
     ],
     'print-media-contract',
   );

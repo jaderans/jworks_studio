@@ -502,7 +502,8 @@ const MERCH_NOW = {
 };
 
 // ----- Print media design -----
-const PRINT_QUESTIONS = [
+/** The print questionnaire of versions 5 and 6, with tarpaulin, acrylic and large-format printing. */
+const PRINT_QUESTIONS_V6 = [
   '> Tell us what you need printed and where it will go, so every piece fits its size and printer.',
   '## About the Project',
   'What is your business, organization or event, and what is this print material for?',
@@ -524,14 +525,14 @@ const PRINT_QUESTIONS = [
   APPROVER,
   LAST,
 ];
-const PRINT_PHASES = [
+const PRINT_PHASES_V6 = [
   p('Brief & Specs', 'You pick a print package or tick single items, and tell us the sizes, quantities, paper or material, and where each piece goes.'),
   p('Content & Layout', 'We organize your text, prices and photos and plan the layout for every size.'),
   p('Concept & Design', 'We design the concepts for each piece, with mockups on your site photos for signage and large format.'),
   p('Revisions & Print Check', 'You send written feedback; we refine within each item’s rounds and check bleed, resolution and colors against the printer’s specs.'),
   p('Print-Ready Handoff', 'Print-ready files, and printed pieces if ordered, are delivered once the balance is settled.'),
 ];
-const PRINT_TERMS = termsWith({
+const PRINT_TERM_CHANGES_V6 = {
   client: {
     body: [
       'The client must provide clear, detailed instructions, brand guidelines, and references at the start of the project.',
@@ -568,11 +569,74 @@ const PRINT_TERMS = termsWith({
       'Printing, materials, installation and delivery are not included unless stated and are quoted separately.',
     ],
   },
+};
+const PRINT_TERMS_V6 = termsWith(PRINT_TERM_CHANGES_V6);
+const PRINT_V6 = {
+  tagline: 'Posters, brochures, menus, signage & large format',
+  covers:
+    'Design for printed media — posters, flyers, brochures, catalogs, menus and menu boards, table tents, stationery, signage, billboards and other large-format pieces — as a print package or item by item, print-ready, with printing through our partner shops on request.',
+  phases: PRINT_PHASES_V6,
+  brief: PRINT_QUESTIONS_V6,
+  sections: PRINT_TERMS_V6,
+};
+
+/** What JoshWorks prints itself (version 7 on): paper pieces, stickers and sintra menu boards. */
+const WE_PRINT = 'business cards, flyers, posters, certificates, menus, menu boards and stickers';
+const PRINT_QUESTIONS = [
+  ...PRINT_QUESTIONS_V6.slice(0, 4),
+  'What do you need designed? :: Poster | Flyer/Leaflet | Brochure | Catalog/Booklet | Menu | Menu board | Digital menu screen | Price tags/Hang tags | Business card | Letterhead | Certificate | Calendar | Signage | Tarpaulin/Banner | Roll-up/Standee | Other:',
+  PRINT_QUESTIONS_V6[5],
+  '## Sizes & Printing',
+  'What sizes do you need? (e.g. A5, A4, A3, or your menu board, sign or banner measurements)',
+  `Who prints it? :: JoshWorks prints it (${WE_PRINT}) | Our own printer (please send their specs) | Not sure yet`,
+  'How many copies, and on what paper or material? (if JoshWorks prints it)',
+  '## Content',
+  'Is the content ready? :: Final text | Draft | Outline only | Please write it',
+  'What will you provide? :: Logo & brand guide | Photos | Product or food photos | Menu items & prices | Price list | Map or directions | QR code links | Storefront or counter photos | Other:',
+  ...PRINT_QUESTIONS_V6.slice(PRINT_QUESTIONS_V6.indexOf('## Design Direction')),
+];
+const PRINT_PHASES = PRINT_PHASES_V6.map((x) =>
+  x.title === 'Concept & Design' ? p('Concept & Design', 'We design the concepts for each piece, with mockups on your storefront or counter photos for menu boards and signs.') : x,
+);
+const PRINT_TERMS = termsWith({
+  ...PRINT_TERM_CHANGES_V6,
+  client: {
+    body: [
+      ...PRINT_TERM_CHANGES_V6.client.body.slice(0, 2),
+      'For menu boards and signs, the client provides exact measurements and clear photos of where they go; a design redone because of wrong measurements counts as a revision round.',
+      ...PRINT_TERM_CHANGES_V6.client.body.slice(3),
+    ],
+  },
+  timeline: {
+    body: [
+      'Standard turnaround follows the selected package; rush service is available for an added fee.',
+      'Printing time follows each printed item’s turnaround on the price list and is added to the design turnaround; a print shop the client chooses follows its own queue.',
+      ...PRINT_TERM_CHANGES_V6.timeline.body.slice(2),
+    ],
+  },
+  files: {
+    body: [
+      'Deliverables are print-ready PDF files with bleed and crop marks, plus PNG or JPEG copies for sharing online.',
+      'Files for signs, banners and other large pieces are sized to the client’s printer’s specifications at the resolution they need.',
+      'Editable source files (AI, PSD, INDD) are available as paid add-ons only, unless the package includes them.',
+      'Colors on screen may differ from print; a printed proof is recommended before a full run.',
+      `JoshWorks prints ${WE_PRINT}, quoted separately under Printing. It doesn’t print tarpaulins, signage, acrylic, banners on stands or PVC IDs: those files are prepared for the client’s printer.`,
+      'Delivery and installation are not included unless stated and are quoted separately.',
+    ],
+  },
 });
+const PRINT_NOW = {
+  tagline: 'Posters, brochures, menus, menu boards & stationery',
+  covers: `Design for printed media — posters, flyers, brochures, catalogs, menus and menu boards, price tags, certificates, calendars, stationery and signs — as a print package or item by item, print-ready, with ${WE_PRINT} printed by JoshWorks on request.`,
+  phases: PRINT_PHASES,
+  brief: PRINT_QUESTIONS,
+  sections: PRINT_TERMS,
+};
 const PRINT_AGREEMENT = [...STANDARD_AGREEMENT.slice(0, 5), 'I am responsible for the accuracy of the text, prices and measurements I provide for printing.', ...STANDARD_AGREEMENT.slice(5)];
 
 // ----- Merch production -----
-const MERCH_MAKE_QUESTIONS = [
+/** The merch order questionnaire of versions 2 to 6, with enamel pins, acrylic, ID laces, shirts, totes and mugs. */
+const MERCH_MAKE_QUESTIONS_V6 = [
   '> Tell us what to make. Tick what applies; blank lines can be filled in by hand.',
   '## About the Order',
   'What is your organization, business or event, and what is the merch for?',
@@ -590,14 +654,14 @@ const MERCH_MAKE_QUESTIONS = [
   APPROVER,
   LAST,
 ];
-const MERCH_MAKE_PHASES = [
+const MERCH_MAKE_PHASES_V6 = [
   p('Order & Quote', 'You tell us the items, quantities and sizes; we confirm the materials, minimum orders, prices and production time.'),
   p('Artwork & Proof', 'We prepare the artwork (or check yours for print) and send a digital proof of every item for your written approval.'),
   p('Production Run', 'Production starts once the proof is approved and the down payment is in. Partner-made items follow their factory’s schedule.'),
   p('Quality Check & Packing', 'We check, count and pack every piece, then tell you the order is ready.'),
   p('Pickup or Delivery', 'Once the balance is paid, pick up in Iloilo City or we ship by courier at your cost.'),
 ];
-const MERCH_MAKE_TERMS = termsWith({
+const MERCH_MAKE_TERM_CHANGES_V6 = {
   payment: {
     body: [
       'A 50% down payment is REQUIRED before production; production starts only after the down payment and the client’s written approval of the final proof.',
@@ -657,7 +721,38 @@ const MERCH_MAKE_TERMS = termsWith({
       'Every order is counted before release; a short count is completed or refunded.',
     ],
   },
+};
+const MERCH_MAKE_TERMS_V6 = termsWith(MERCH_MAKE_TERM_CHANGES_V6);
+const MERCH_MAKE_V6 = {
+  tagline: 'Pins, stickers, keychains & merch, designed and made for you',
+  covers:
+    'Production of custom merchandise — button and enamel pins, stickers, acrylic keychains and standees, ID laces, shirts, totes, mugs and more — from an approved proof to finished, counted pieces, with artwork you send or we design.',
+  phases: MERCH_MAKE_PHASES_V6,
+  brief: MERCH_MAKE_QUESTIONS_V6,
+  sections: MERCH_MAKE_TERMS_V6,
+};
+/** Version 7 on: only what JoshWorks makes itself. */
+const MERCH_MAKE_QUESTIONS = MERCH_MAKE_QUESTIONS_V6.map((q) =>
+  q.startsWith('Which items should we make?') ? 'Which items should we make? :: Button pins | Stickers | Sticker sheets | Ref magnets | Bookmarks | Postcards | Art prints | Other:' : q,
+);
+const MERCH_MAKE_PHASES = MERCH_MAKE_PHASES_V6.map((x) =>
+  x.title === 'Production Run' ? p('Production Run', 'Production starts once the proof is approved and the down payment is in.') : x,
+);
+const MERCH_MAKE_TERMS = termsWith({
+  ...MERCH_MAKE_TERM_CHANGES_V6,
+  timeline: {
+    ...MERCH_MAKE_TERM_CHANGES_V6.timeline,
+    body: MERCH_MAKE_TERM_CHANGES_V6.timeline.body.map((b) => (b.startsWith('Items made by partner factories') ? 'If production runs late (a material out of stock or a machine down), JoshWorks tells the client right away and gives a new date.' : b)),
+  },
 });
+const MERCH_MAKE_NOW = {
+  tagline: 'Pins, stickers & paper merch, designed and made for you',
+  covers:
+    'Production of custom merch — button pins, stickers and sticker sheets, ref magnets, bookmarks, postcards and art prints — from an approved proof to finished, counted pieces, with artwork you send or we design.',
+  phases: MERCH_MAKE_PHASES,
+  brief: MERCH_MAKE_QUESTIONS,
+  sections: MERCH_MAKE_TERMS,
+};
 const MERCH_MAKE_AGREEMENT = [
   AGREE_FIRST,
   'I agree to the selected items, quantities and prices, and any add-ons.',
@@ -1712,12 +1807,12 @@ export const SEED_TEMPLATES: TemplateSeed[] = [
     ...STD,
     id: 'tpl-merch-production',
     name: 'Merch Production Agreement',
-    tagline: 'Pins, stickers, keychains & merch, designed and made for you',
+    tagline: MERCH_MAKE_NOW.tagline,
     subtitle: 'Universal (Business / Student)',
     frame: 'merch',
     categories: ['Merch production', ...ADD],
     audience: 'any',
-    covers: 'Production of custom merchandise — button and enamel pins, stickers, acrylic keychains and standees, ID laces, shirts, totes, mugs and more — from an approved proof to finished, counted pieces, with artwork you send or we design.',
+    covers: MERCH_MAKE_NOW.covers,
     phases: MERCH_MAKE_PHASES,
     phasesNote: 'Design fees for new artwork follow the Merch price list and are listed with the items.',
     briefTitle: 'Merch Order Questionnaire',
@@ -1852,13 +1947,12 @@ export const SEED_TEMPLATES: TemplateSeed[] = [
     ...STD,
     id: 'tpl-print-media',
     name: 'Print Media Design Agreement',
-    tagline: 'Posters, brochures, menus, signage & large format',
+    tagline: PRINT_NOW.tagline,
     subtitle: 'Universal (Business / Student)',
     frame: 'general',
     categories: ['Print media packages', 'Print & stationery design', 'Printing', ...ADD],
     audience: 'any',
-    covers:
-      'Design for printed media — posters, flyers, brochures, catalogs, menus and menu boards, table tents, stationery, signage, billboards and other large-format pieces — as a print package or item by item, print-ready, with printing through our partner shops on request.',
+    covers: PRINT_NOW.covers,
     phases: PRINT_PHASES,
     phasesNote: 'Printing is optional: printed pieces are priced per piece or per square foot under Printing.',
     briefTitle: 'Print Media Questionnaire',
@@ -1999,4 +2093,9 @@ export const TEMPLATE_CHANGES: TemplateChange[] = [
   { version: 3, id: 'tpl-research', field: 'sections', from: RESEARCH_TERMS_V2, to: RESEARCH_TERMS },
   // Version 5: the merch contract offers merch packages, with concepts and revisions counted per item.
   ...(['categories', 'covers', 'phases', 'brief', 'sections'] as const).map((field) => ({ version: 5, id: 'tpl-merch', field, from: MERCH_V4[field], to: MERCH_NOW[field] })),
+  // Version 7: the print and merch production contracts offer only what the studio designs, prints and makes.
+  ...(['tagline', 'covers', 'phases', 'brief', 'sections'] as const).flatMap((field) => [
+    { version: 7, id: 'tpl-print-media', field, from: PRINT_V6[field], to: PRINT_NOW[field] },
+    { version: 7, id: 'tpl-merch-production', field, from: MERCH_MAKE_V6[field], to: MERCH_MAKE_NOW[field] },
+  ]),
 ];
