@@ -381,6 +381,30 @@ describe('catalog version 5', () => {
   });
 });
 
+describe('catalog version 6', () => {
+  it('adds the ads and sticker & pin packages and their three contracts to a device on version 5, keeping edits', async () => {
+    await setup();
+    const NEW = ['Ads design packages', 'Social media ads design', 'Social media ads & management', 'Sticker & pin packages', 'Stickers, pins & print merch'];
+    const added = alive(await db.packages.toArray()).filter((p) => NEW.includes(p.category ?? ''));
+    await db.packages.bulkDelete(added.map((p) => p.id));
+    await db.contractTemplates.bulkDelete(['tpl-ads-design', 'tpl-ads-management', 'tpl-sticker-pins']);
+    // Version 5 prices; the studio set its own pin design price, which stays.
+    await db.packages.update('cat-add-ons-ads-management-smm', { price: toCents(2500) });
+    await db.packages.update('cat-merch-button-pin-simple', { price: toCents(120) });
+    await setSetting('money', { ...(await getSetting('money')), catalogVersion: 5 });
+    expect((await catalogStatus()).needs).toBe(true);
+
+    const r = await loadCatalog();
+    expect(r).toMatchObject({ added: added.length, templates: 3, repriced: 1 });
+    expect((await db.packages.get('cat-add-ons-ads-management-smm'))?.price).toBe(toCents(5000));
+    expect((await db.packages.get('cat-merch-button-pin-simple'))?.price).toBe(toCents(120));
+    const tpls = alive(await db.contractTemplates.toArray());
+    expect(suggestTemplate(tpls, { jobType: 'Social Media Ads' })?.id).toBe('tpl-ads-design');
+    expect(suggestTemplate(tpls, { jobType: 'Sticker Printing', student: true })?.id).toBe('tpl-sticker-pins');
+    expect(await loadCatalog()).toMatchObject({ added: 0, templates: 0, repriced: 0, updated: 0 });
+  });
+});
+
 describe('starter records never beat the studio’s own', () => {
   it('setup and the catalog date their defaults before any real edit, and a real edit takes a real date', async () => {
     const { SEEDED_AT, isSeeded } = await import('../src/db/write');
