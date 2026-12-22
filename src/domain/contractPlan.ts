@@ -66,6 +66,9 @@ export function phaseReceives(title: string, opts: { payAfter?: boolean } = {}):
   if (/quality|packing/i.test(title)) return 'Pieces checked, counted and packed';
   if (/outline|structure/i.test(title)) return 'Outline to approve';
   if (/request/i.test(title)) return 'Your requests, through the agreed channel';
+  if (/calendar/i.test(title)) return 'The month’s content plan to approve';
+  if (/tuning|optimi[sz]/i.test(title)) return 'Ads checked and tuned every week';
+  if (/report/i.test(title)) return 'Monthly report and next steps';
   if (/line art|color/i.test(title)) return 'Artwork to review';
   if (/concept|direction|design|layout|production|cover|template/i.test(title)) return 'Designs to review';
   if (/revision|refine|review|critique/i.test(title)) return 'Revised designs (within your revision rounds)';

@@ -8,7 +8,7 @@ import { fillTemplate } from '../domain/contract';
 import { contractAudience, deliverablesOf, isRushLine } from '../domain/contractPlan';
 import { answerFor, parseQuestionnaire } from '../domain/questionnaire';
 import { blocksOf } from '../domain/contractBlocks';
-import { DEFAULT_PRINT_RATES, DEFAULT_PRINT_SHOP, fromPrice, isStickerLine, leadDaysFor, lineTotal, perSheet, printKind, printTotals } from '../domain/print';
+import { DEFAULT_PRINT_RATES, DEFAULT_PRINT_SHOP, fromPrice, isStickerLine, leadDaysFor, lineTotal, perSheet, printKind, printTotals, volumeTiers } from '../domain/print';
 import { peso } from '../lib/money';
 import { fmtDateTime, fmtIsoDate, fmtMonth, isoDate } from '../lib/time';
 import type {
@@ -540,7 +540,7 @@ export async function buildTemplateContractPdf(c: Contract, tpl: ContractTemplat
           { columns: [{ ...(box(on, '') as object), width: 12 } as Content, { text: line?.label.trim() || p.name, bold: true, color: on ? TEAL : INK, width: '*' }], columnGap: 2 },
           { text: line ? linePrice(line) : priceOf(p), bold: true, margin: [0, 2, 0, 2] },
           ...(p.includes.length ? [{ ul: p.includes, fontSize: 8 }] : []),
-          ...(p.revisions || p.turnaround ? [{ text: [p.revisions ? `Revisions: ${p.revisions}` : '', p.turnaround ? `  |  Turnaround: ${p.turnaround}` : ''].join(''), fontSize: 7.5, color: MUTED, margin: [0, 2, 0, 0] }] : []),
+          ...(p.revisions || p.turnaround ? [{ text: [p.revisions ? `Revisions: ${p.revisions}` : '', p.turnaround ? `Turnaround: ${p.turnaround}` : ''].filter(Boolean).join('  |  '), fontSize: 7.5, color: MUTED, margin: [0, 2, 0, 0] }] : []),
         ],
         fillColor: on ? '#EAF7F8' : undefined,
       } as TableCell;
@@ -874,7 +874,7 @@ export async function buildPrintQuotePdf(p: PrintJob, discountAmount: number, ct
     table(
       ['*', 'auto', 'auto', 'auto'],
       [th('Item'), th('Qty', true), th('Price', true), th('Amount', true)],
-      p.lines.map((l) => [td(l.label), td(l.qty, true), td(peso(l.unitPrice, { decimals: 2 }), true), td(peso(lineTotal(l)), true)]),
+      p.lines.map((l) => (l.kind === 'discount' ? [td(l.label), td(''), td(''), td(peso(lineTotal(l)), true)] : [td(l.label), td(l.qty, true), td(peso(l.unitPrice, { decimals: 2 }), true), td(peso(lineTotal(l)), true)])),
     ),
     waterfall([
       { label: 'Subtotal', value: peso(t.subtotal) },
@@ -938,13 +938,19 @@ export async function buildPrintPriceListPdf(ctx: PriceListCtx) {
     content.push(sectionTitle('Printing'));
     for (const p of ctx.shop.products) {
       const cols = p.options.filter((o) => p.sizes.some((z) => typeof o.prices[z.key] === 'number'));
+      const bulk = p.bulk && p.bulk.minQty > 0 && p.sizes.some((z) => typeof p.bulk!.prices[z.key] === 'number') ? p.bulk : null;
       content.push(
         { text: [{ text: p.name, bold: true }, p.sizes.length ? { text: `  ·  from ${peso(fromPrice(p))}`, color: TEAL, bold: true } : ''], margin: [0, 6, 0, 1], headlineLevel: 1 } as Content,
-        ...(p.note ? [{ text: p.note + (p.minQty ? ` Minimum ${p.minQty} per order.` : ''), fontSize: 8.5, color: MUTED, margin: [0, 0, 0, 3] } as Content] : []),
+        ...(p.note || p.minQty ? [{ text: `${p.note}${p.minQty && !p.note.includes(String(p.minQty)) ? ` Minimum ${p.minQty} per order.` : ''}`.trim(), fontSize: 8.5, color: MUTED, margin: [0, 0, 0, 3] } as Content] : []),
         table(
-          ['*', 'auto', ...cols.map(() => 'auto')],
-          [th('Size'), th('Price each', true), ...cols.map((o) => th(`+ ${o.name}`, true))],
-          p.sizes.map((z) => [td(z.name), td(peso(z.price), true), ...cols.map((o) => td(typeof o.prices[z.key] === 'number' ? `+${peso(o.prices[z.key] as number)}` : '—', true))]),
+          ['*', 'auto', ...(bulk ? ['auto'] : []), ...cols.map(() => 'auto')],
+          [th('Size'), th(bulk ? `Each (${p.minQty || 1}–${bulk.minQty - 1})` : 'Price each', true), ...(bulk ? [th(`Each (${bulk.minQty}+)`, true)] : []), ...cols.map((o) => th(`+ ${o.name}`, true))],
+          p.sizes.map((z) => [
+            td(z.name),
+            td(peso(z.price), true),
+            ...(bulk ? [td(typeof bulk.prices[z.key] === 'number' ? peso(bulk.prices[z.key] as number) : peso(z.price), true)] : []),
+            ...cols.map((o) => td(typeof o.prices[z.key] === 'number' ? `+${peso(o.prices[z.key] as number)}` : '—', true)),
+          ]),
         ),
       );
     }
@@ -958,6 +964,17 @@ export async function buildPrintPriceListPdf(ctx: PriceListCtx) {
     );
     const extras = r.cuts.filter((c) => c.price > 0);
     if (extras.length) content.push({ text: 'Cutting', style: 'h3' }, table(['*', 'auto'], [th('Cut'), th('Per sheet', true)], extras.map((c) => [td(c.name), td(`+${peso(c.price)}`, true)])));
+    const tiers = volumeTiers(r);
+    if (tiers.length)
+      content.push(
+        { text: 'Volume discount on sheets', style: 'h3' },
+        { text: 'Off the sticker sheets and peel-off sheets in one order. Every design counts together; packaging and illustration are not discounted.', fontSize: 8.5, color: MUTED, margin: [0, 0, 0, 3] },
+        table(
+          ['*', 'auto'],
+          [th('A4 sheets in one order'), th('Off the sheets', true)],
+          tiers.map((t, i) => [td(i < tiers.length - 1 ? `${t.sheets}–${tiers[i + 1].sheets - 1}` : `${t.sheets} or more`), td(`${t.pct}%`, true)]),
+        ),
+      );
     if (r.stickerSizes.length)
       content.push(
         { text: 'How many stickers fit on one A4', style: 'h3' },

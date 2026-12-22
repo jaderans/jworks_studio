@@ -148,7 +148,7 @@ describe('price list and contract templates', () => {
     }
   });
   it('every template points at real sections and has its terms', () => {
-    expect(SEED_TEMPLATES.length).toBe(22);
+    expect(SEED_TEMPLATES.length).toBe(25);
     const tplIds = SEED_TEMPLATES.map((t) => t.id);
     expect(new Set(tplIds).size).toBe(tplIds.length);
     for (const t of SEED_TEMPLATES) {
@@ -246,6 +246,51 @@ describe('price list and contract templates', () => {
     expect(typeFromTracker('Brochure')).toBe('Print Media');
     expect(typeFromTracker('Thesis poster')).toBe('Academic');
     expect(typeFromTracker('Sticker Printing')).toBe('Sticker Printing');
+  });
+  it('offers social media ads and sticker & pin packages with their own contracts (December 2026)', () => {
+    const tiers = (category: string) => SEED_PACKAGES.filter((p) => p.category === category && p.kind !== 'addon');
+    const ads = tiers('Ads design packages');
+    expect(ads.map((p) => [p.name, p.price, p.studentPrice])).toEqual([
+      ['Ads Starter', toCents(3200), toCents(2400)], ['Ads Growth', toCents(7800), toCents(5900)], ['Ads Campaign Set', toCents(15800), toCents(12000)], ['Full Funnel Ads Kit', toCents(26800), toCents(20500)],
+      ['Ads Refresh 6: 6 new ads a month', toCents(4200), null], ['Ads Refresh 12: 12 new ads a month', toCents(8800), null],
+    ]);
+    const stick = tiers('Sticker & pin packages');
+    expect(stick.map((p) => [p.name, p.price])).toEqual([['Sticker Starter', toCents(1400)], ['Sticker & Pin Pack', toCents(3200)], ['Org Merch Kit', toCents(6000)], ['Merch Booth Kit', toCents(9900)]]);
+    // Even counts, as the user asked; each one-time package costs less than its items.
+    for (const list of [ads, stick, tiers('Social media ads & management')]) expect(list.length % 2).toBe(0);
+    for (const p of [...ads.filter((x) => x.unit !== 'month'), ...stick]) {
+      const items = Number(p.notes.match(/Items on the price list: ₱([\d,.]+)/)?.[1].replace(/,/g, ''));
+      expect(toCents(items), p.name).toBeGreaterThan(p.price);
+    }
+    const item = (name: string) => SEED_PACKAGES.find((p) => p.category === 'Stickers, pins & print merch' && p.name === name);
+    // A pin design costs the same as a sticker design.
+    expect([item('Sticker or pin design: small / simple')?.price, item('Sticker or pin design: detailed')?.price]).toEqual([toCents(130), toCents(250)]);
+    expect(SEED_PACKAGES.find((p) => p.id === 'cat-merch-button-pin-simple')?.price).toBe(toCents(130));
+    expect(['58', '44', '32'].map((mm) => item(`Button pin ${mm} mm (min. 10)`)?.price)).toEqual([35, 30, 25].map(toCents));
+    expect(['58', '44', '32'].map((mm) => item(`Button pin ${mm} mm, bulk (100 or more)`)?.price)).toEqual([25, 20, 15].map(toCents));
+    for (const n of ['Bookmarks 2 × 6 in', 'Photocards 2.1 × 3.4 in', 'Postcards 4 × 6 in', 'Business cards, full color', 'Bookmark design']) expect(item(n), n).toBeTruthy();
+
+    const tpl = (id: string) => SEED_TEMPLATES.find((t) => t.id === id)!;
+    expect(tpl('tpl-ads-design')).toMatchObject({ name: 'Social Media Ads Design Agreement', categories: ['Ads design packages', 'Social media ads design', 'Add-ons', 'Ownership'], audience: 'any' });
+    expect(tpl('tpl-ads-design').covers).toMatch(/Design only/);
+    expect(tpl('tpl-ads-management')).toMatchObject({ name: 'Social Media Ads & Management Agreement', audience: 'business' });
+    expect(tpl('tpl-ads-management').sections.find((x) => x.id === 'payment')?.body).toMatch(/₱20,000 of ad spend a month; above that, management is 10%/);
+    expect(tpl('tpl-ads-management').sections.find((x) => x.id === 'client')?.body).toMatch(/never asks for passwords/);
+    const sticker = tpl('tpl-sticker-pins');
+    expect(sticker).toMatchObject({ name: 'Stickers, Pins & Print Merch Agreement', frame: 'merch', categories: ['Sticker & pin packages', 'Stickers, pins & print merch', 'Add-ons', 'Ownership'] });
+    const pay = sticker.sections.find((x) => x.id === 'payment')!;
+    expect(pay.title).toBe('Payment, Minimums and Volume Discounts');
+    // The discount table starts at 15 sheets (not 10) and goes to 50; pins from 10, bulk from 100.
+    expect(pay.body.split('\n').filter((l) => /^\d+(–\d+)? sheets|^50 sheets or more/.test(l))).toEqual([
+      '15–19 sheets: 5% off the sheets', '20–24 sheets: 6% off', '25–29 sheets: 7% off', '30–34 sheets: 8% off', '35–39 sheets: 9% off', '40–44 sheets: 10% off', '45–49 sheets: 12% off', '50 sheets or more: 15% off',
+    ]);
+    expect(pay.body).toMatch(/10 button pins/);
+    expect(pay.body).toMatch(/58 mm ₱35, 44 mm ₱30 and 32 mm ₱25 each; from 100 pins of one size, the bulk price is ₱25, ₱20 and ₱15/);
+    expect(JOB_TYPES).toContain('Social Media Ads');
+    expect(typeFromTracker('FB ads')).toBe('Social Media Ads');
+    expect(typeFromTracker('Boosted post')).toBe('Social Media Ads');
+    expect(typeFromTracker('Academic')).toBe('Academic');
+    expect(typeFromTracker('Leaderboard tarp')).toBe('Print Media');
   });
   it('moves old SMM pipeline stages to the general ones', () => {
     expect(normalizeStage('lead')).toBe('inquiry');

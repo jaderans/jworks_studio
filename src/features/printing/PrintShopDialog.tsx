@@ -98,7 +98,17 @@ export function PrintShopDialog({ shop, canSave, onClose }: { shop: PrintShop; c
               <Field label="Minimum per order" htmlFor={`ps-min-${p.key}`} hint="0 for none.">
                 <NumberInput id={`ps-min-${p.key}`} decimals={false} min={0} value={p.minQty} onChange={(n) => setProduct(i, { minQty: Math.max(0, n ?? 0) })} />
               </Field>
-              <Field label="What the customer gets" htmlFor={`ps-note-${p.key}`} className="span-2">
+              <Field label="Bulk price from" htmlFor={`ps-bulk-${p.key}`} hint="Pieces in one order for the lower price each; 0 for none.">
+                <NumberInput
+                  id={`ps-bulk-${p.key}`}
+                  decimals={false}
+                  min={0}
+                  value={p.bulk?.minQty ?? 0}
+                  onChange={(n) => setProduct(i, { bulk: { minQty: Math.max(0, n ?? 0), prices: p.bulk?.prices ?? Object.fromEntries(p.sizes.map((x) => [x.key, x.price])) } })}
+                  suffix="pcs"
+                />
+              </Field>
+              <Field label="What the customer gets" htmlFor={`ps-note-${p.key}`}>
                 <TextInput id={`ps-note-${p.key}`} value={p.note} onChange={(e) => setProduct(i, { note: e.target.value })} placeholder="Paper, finish, what's included" />
               </Field>
             </div>
@@ -108,6 +118,7 @@ export function PrintShopDialog({ shop, canSave, onClose }: { shop: PrintShop; c
                   <tr>
                     <th>Size</th>
                     <th className="r">Price each</th>
+                    {p.bulk?.minQty ? <th className="r">From {p.bulk.minQty}</th> : null}
                     {p.options.map((o, j) => (
                       <th key={o.key} className="r">
                         <div className="row shop-opt-head">
@@ -130,6 +141,16 @@ export function PrintShopDialog({ shop, canSave, onClose }: { shop: PrintShop; c
                       <td className="r" style={{ width: 130 }}>
                         <MoneyInput ariaLabel={`Price of ${p.name} ${z.name}`} value={z.price} onChange={(c) => setProduct(i, { sizes: p.sizes.map((x) => (x.key === z.key ? { ...x, price: c ?? 0 } : x)) })} />
                       </td>
+                      {p.bulk?.minQty ? (
+                        <td className="r" style={{ width: 130 }}>
+                          <MoneyInput
+                            ariaLabel={`Bulk price of ${p.name} ${z.name}`}
+                            value={p.bulk.prices[z.key] ?? null}
+                            onChange={(c) => setProduct(i, { bulk: { minQty: p.bulk!.minQty, prices: { ...p.bulk!.prices, [z.key]: c } } })}
+                            placeholder="—"
+                          />
+                        </td>
+                      ) : null}
                       {p.options.map((o) => (
                         <td key={o.key} className="r" style={{ width: 150 }}>
                           <MoneyInput ariaLabel={`${o.name || 'Add-on'} on ${p.name} ${z.name}`} value={o.prices[z.key] ?? null} onChange={(c) => setOptionPrice(i, o.key, z.key, c)} placeholder="—" />

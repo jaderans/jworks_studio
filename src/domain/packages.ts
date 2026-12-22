@@ -100,6 +100,12 @@ const VIDEO = 'Video';
 // November 30, 2026: package tiers for the merch and print media contracts
 const MERCH_PKG = 'Merch packages';
 const PRINT_PKG = 'Print media packages';
+// December 2026: social media ads, and the sticker, pin and print merch contract
+const ADS = 'Social media ads design';
+const ADS_PKG = 'Ads design packages';
+const ADS_MGMT = 'Social media ads & management';
+const STICK_PKG = 'Sticker & pin packages';
+const STICK = 'Stickers, pins & print merch';
 export const ADDONS = 'Add-ons';
 export const OWNERSHIP = 'Ownership';
 
@@ -189,6 +195,194 @@ export const SEED_PACKAGES: CatalogSeed[] = [
     minTermMonths: 3,
   },
 
+  // ----- Social media ads design (design only: the client or their marketer runs the ads) -----
+  // An ad is one design in the three sizes Meta and TikTok use: 4:5 or 1:1 for the feed, 9:16 for stories and reels.
+  item(ADS_PKG, 'smm', 'Ads Starter', 3200, {
+    student: 2400,
+    revisions: 2,
+    turnaround: '5–7 days',
+    tagline: 'A first ad set for one offer or event.',
+    includes: '4 static ads, each in 3 sizes (4:5, 1:1, 9:16); 1 A/B variant of each ad; Ad copy for 1 campaign: 3 headlines and 3 primary texts; 2 revisions per ad, not transferable between ads; Platform-ready PNG and JPEG files',
+    notes: 'Items on the price list: ₱3,700.',
+  }),
+  item(ADS_PKG, 'smm', 'Ads Growth', 7800, {
+    student: 5900,
+    revisions: 2,
+    turnaround: '7–10 days',
+    tagline: 'Static, carousel and video ads for a launch or a sale.',
+    includes: '6 static ads, each in 3 sizes; 1 carousel ad (up to 5 cards); 1 video ad up to 15 seconds (9:16 and 4:5); 1 A/B variant of each static ad; Ad copy for 2 campaigns; 2 revisions per ad, not transferable between ads; Platform-ready PNG, JPEG and MP4 files',
+    notes: 'Items on the price list: ₱9,500.',
+  }),
+  item(ADS_PKG, 'smm', 'Ads Campaign Set', 15800, {
+    student: 12000,
+    revisions: 3,
+    turnaround: '10–14 days',
+    tagline: 'A full campaign: awareness, consideration and the sale.',
+    includes: '10 static ads, each in 3 sizes; 2 carousel ads (up to 5 cards each); 3 video ads, one up to 30 seconds; 1 A/B variant of each static ad; Ad copy for 3 campaigns; 3 revisions per ad, not transferable between ads; Platform-ready PNG, JPEG and MP4 files; Editable source files (AI / PSD)',
+    notes: 'Items on the price list: ₱19,900 before the source files.',
+  }),
+  item(ADS_PKG, 'smm', 'Full Funnel Ads Kit', 26800, {
+    student: 20500,
+    revisions: 3,
+    turnaround: '14–21 days',
+    tagline: 'Every ad a campaign needs, from first look to the follow-up.',
+    includes: '16 static ads, each in 3 sizes; 4 carousel ads (up to 5 cards each); 5 video ads, two up to 30 seconds; 1 A/B variant of each static ad; Ad copy for 5 campaigns, incl. retargeting; 1-hour ad strategy call before we design; 3 revisions per ad, not transferable between ads; Platform-ready PNG, JPEG and MP4 files; Editable source files (AI / PSD)',
+    notes: 'Items on the price list: ₱33,900 before the source files and the strategy call.',
+  }),
+  {
+    ...item(ADS_PKG, 'smm', 'Ads Refresh 6: 6 new ads a month', 4200, {
+      unit: 'month',
+      revisions: 2,
+      turnaround: 'Ads by the 5th working day of the month',
+      tagline: 'Fresh ads every month, so the audience doesn’t tire of them.',
+      includes: '6 new ads a month (static, or 2 statics swapped for a carousel); 1 A/B variant of each; Ad copy refreshed every month; 2 revisions per ad; Paid monthly in advance; 3 months minimum; Unused ads don’t carry over',
+      notes: 'Minimum 3 months. Design only: the client or their marketer runs the ads.',
+    }),
+    deliverables: [d('Ad designs', 6, 1, MID), d('A/B variants', 6, 0.3, JR), d('Ad copy refresh', 1, 1, ADMIN), d('Requests and coordination', 1, 1, ADMIN)],
+    minTermMonths: 3,
+  },
+  {
+    ...item(ADS_PKG, 'smm', 'Ads Refresh 12: 12 new ads a month', 8800, {
+      unit: 'month',
+      revisions: 2,
+      turnaround: 'Ads by the 5th working day of the month',
+      tagline: 'For brands that run ads all month on several offers.',
+      includes: '12 new ads a month (up to 2 can be 15-second videos, each counting as 2 ads); 1 A/B variant of each; Ad copy for 2 campaigns a month; Monthly creative review: what to keep, change or stop; 2 revisions per ad; Paid monthly in advance; 3 months minimum; Unused ads don’t carry over',
+      notes: 'Minimum 3 months. Design only: the client or their marketer runs the ads.',
+    }),
+    deliverables: [d('Ad designs', 12, 1, MID), d('A/B variants', 12, 0.3, JR), d('Ad copy, 2 campaigns', 2, 1, ADMIN), d('Monthly creative review', 1, 1, OWNER), d('Requests and coordination', 1, 1, ADMIN)],
+    minTermMonths: 3,
+  },
+  item(ADS, 'smm', 'Static ad: 3 sizes (4:5, 1:1, 9:16)', 600, { student: 450, unit: 'piece', revisions: 2, turnaround: '2–3 days', includes: 'One ad design; Feed and story/reels sizes; Headline, offer and button text placed; 2 revisions' }),
+  item(ADS, 'smm', 'Carousel ad: up to 5 cards', 1500, { student: 1100, unit: 'piece', revisions: 2, turnaround: '3–4 days', includes: 'Up to 5 cards that read as one story; 1:1 or 4:5; 2 revisions' }),
+  item(ADS, 'smm', 'Video ad: up to 15 seconds', 2200, { student: 1700, unit: 'piece', revisions: 2, turnaround: '4–5 days', includes: 'Motion from your photos and clips or our graphics; 9:16 and 4:5; On-screen captions; Music from the platform’s free library; 2 revisions' }),
+  item(ADS, 'smm', 'Ad copy for one campaign', 500, { student: 400, includes: '3 headlines; 3 primary texts; The call-to-action button to pick; English, Filipino or Hiligaynon' }),
+  addon(ADS, 'Video ad: each extra 15 seconds', 800, { unit: 'piece' }),
+  addon(ADS, 'A/B variant of an approved ad', 200, { unit: 'piece', tagline: 'One change: the headline, photo, color or button.' }),
+  addon(ADS, 'Extra size or placement for an ad', 150, { unit: 'piece', tagline: 'e.g. 1.91:1 for links, or a banner size.' }),
+
+  // ----- Social media ads & management: content, posting, replies and paid ads, by how many accounts -----
+  // Ad spend is the client's, paid straight to Meta or TikTok. Management covers up to ₱20,000 of ad spend a month, then 10% of the spend.
+  {
+    ...item(ADS_MGMT, 'smm', 'Ads & Management: 1 account', 11800, { kind: 'smm', unit: 'month', revisions: 2, tagline: 'One page, run for you: posts, replies and ads that bring customers.' }),
+    platforms: ['facebook'],
+    deliverables: [
+      d('Static and carousel posts', 8, 0.75, MID),
+      d('Short reels (template-based)', 2, 1.5, MID),
+      d('Stories', 4, 0.25, JR),
+      d('Captions, hashtags and scheduling', 10, 0.25, ADMIN),
+      d('Ad designs (static and carousel)', 4, 1, MID),
+      d('Ads setup, targeting and weekly tuning', 1, 4.5, SR),
+      d('Community replies, 15 min, 3× a week', 13, 0.25, OJT),
+      d('Monthly report: posts and ads', 1, 1.5, ADMIN),
+    ],
+    includes: [
+      '1 account: a Facebook page or an Instagram account',
+      '10 posts a month (8 static/carousel + 2 reels)',
+      '4 stories a month',
+      '4 ad designs a month, 1 ad campaign',
+      'Ads setup, targeting and weekly tuning in Meta Ads Manager',
+      'Comment and message replies 3× a week',
+      'Monthly report: reach, messages, cost per result',
+      'Covers up to ₱20,000 ad spend a month; above that, 10% of the spend',
+      'Ad spend paid by you, straight to Meta',
+      '2 revisions per post',
+    ],
+    revisionsPerPost: 2,
+    minTermMonths: 3,
+  },
+  {
+    ...item(ADS_MGMT, 'smm', 'Ads & Management: 2 accounts', 18500, { kind: 'smm', unit: 'month', revisions: 2, tagline: 'Facebook and Instagram together, with ads on both.' }),
+    platforms: ['facebook', 'instagram'],
+    deliverables: [
+      d('Static and carousel posts', 8, 0.75, MID),
+      d('Reels (template-based)', 4, 1.5, MID),
+      d('Stories', 8, 0.25, JR),
+      d('Captions, hashtags and scheduling per platform', 24, 0.2, ADMIN),
+      d('Ad designs (static, carousel and 1 video)', 6, 1, MID),
+      d('Ads: up to 2 campaigns, weekly tuning', 1, 6, SR),
+      d('Community replies, 20 min every weekday', 22, 0.35, OJT),
+      d('Monthly report: posts and ads', 1, 1.5, ADMIN),
+      d('Monthly call', 1, 1, OWNER),
+    ],
+    includes: [
+      '2 accounts: Facebook + Instagram',
+      '12 posts a month on each (8 static/carousel + 4 reels)',
+      '8 stories a month',
+      '6 ad designs a month, up to 2 ad campaigns',
+      'Ads setup, targeting and weekly tuning in Meta Ads Manager',
+      'Replies every weekday',
+      'Monthly report and a monthly call',
+      'Covers up to ₱20,000 ad spend a month; above that, 10% of the spend',
+      'Ad spend paid by you, straight to Meta',
+      '2 revisions per post',
+    ],
+    revisionsPerPost: 2,
+    minTermMonths: 3,
+  },
+  {
+    ...item(ADS_MGMT, 'smm', 'Ads & Management: 3 accounts', 27500, { kind: 'smm', unit: 'month', revisions: 2, tagline: 'Facebook, Instagram and TikTok, with Meta and TikTok ads.' }),
+    platforms: ['facebook', 'instagram', 'tiktok'],
+    deliverables: [
+      d('Static and carousel posts', 8, 0.75, MID),
+      d('Reels / TikToks (template-based)', 8, 1.5, MID),
+      d('Motion graphics on 2 reels', 2, 1, MID),
+      d('Stories', 12, 0.25, JR),
+      d('Captions, hashtags and scheduling per platform', 48, 0.15, ADMIN),
+      d('Ad designs (incl. 2 video ads)', 8, 1, MID),
+      d('Meta + TikTok ads: up to 3 campaigns, weekly tuning', 1, 9, SR),
+      d('Community replies, 30 min every weekday', 22, 0.5, OJT),
+      d('Monthly analytics report', 1, 2, ADMIN),
+      d('Strategy call', 1, 1, OWNER),
+    ],
+    includes: [
+      '3 accounts: Facebook + Instagram + TikTok',
+      '16 posts a month (8 static/carousel + 8 reels/TikToks, 2 with motion)',
+      '12 stories a month',
+      '8 ad designs a month (2 of them video), up to 3 ad campaigns',
+      'Meta and TikTok ads: setup, targeting and weekly tuning',
+      'Replies every weekday',
+      'Monthly analytics report and strategy call',
+      'Covers up to ₱20,000 ad spend a month; above that, 10% of the spend',
+      'Ad spend paid by you, straight to Meta and TikTok',
+      '2 revisions per post',
+    ],
+    revisionsPerPost: 2,
+    minTermMonths: 3,
+  },
+  {
+    ...item(ADS_MGMT, 'smm', 'Ads & Management: 4 accounts', 32800, { kind: 'smm', unit: 'month', revisions: 2, tagline: 'Four accounts, more motion and up to 4 ad campaigns.' }),
+    platforms: ['facebook', 'instagram', 'tiktok', 'youtube'],
+    deliverables: [
+      d('Static and carousel posts', 8, 0.75, MID),
+      d('Reels / TikToks / Shorts (template-based)', 8, 1.5, MID),
+      d('Motion graphics on 4 reels', 4, 1, MID),
+      d('Stories', 16, 0.25, JR),
+      d('Captions, hashtags and scheduling per platform', 64, 0.15, ADMIN),
+      d('Ad designs (incl. 3 video ads)', 10, 1, MID),
+      d('Meta + TikTok ads: up to 4 campaigns, weekly tuning', 1, 11, SR),
+      d('Community replies, 40 min every weekday', 22, 0.65, OJT),
+      d('Monthly analytics report', 1, 2.5, ADMIN),
+      d('Strategy call', 1, 1, OWNER),
+    ],
+    includes: [
+      '4 accounts: Facebook + Instagram + TikTok + one more (YouTube Shorts, LinkedIn, Threads or a second page)',
+      '16 posts a month (8 static/carousel + 8 reels, 4 with motion), adapted for each account',
+      '16 stories a month',
+      '10 ad designs a month (3 of them video), up to 4 ad campaigns',
+      'Meta and TikTok ads: setup, targeting and weekly tuning',
+      'Replies every weekday',
+      'Monthly analytics report and strategy call',
+      'Covers up to ₱20,000 ad spend a month; above that, 10% of the spend',
+      'Ad spend paid by you, straight to Meta and TikTok',
+      '2 revisions per post',
+    ],
+    revisionsPerPost: 2,
+    minTermMonths: 3,
+  },
+  addon(ADS_MGMT, 'Extra account (same content, adapted)', 2500, { unit: 'month', tagline: 'Another page or platform: the same posts resized and re-captioned, with replies.' }),
+  addon(ADS_MGMT, 'Extra ad campaign', 1500, { unit: 'month', tagline: 'Beyond the campaigns the plan includes, with its ad designs.' }),
+
   // ----- Design retainer (monthly design support, no posting) -----
   retainer('Retainer Lite: 8 designs a month', 3800, 3000, {
     revisions: 2,
@@ -249,6 +443,68 @@ export const SEED_PACKAGES: CatalogSeed[] = [
     notes: 'Items on the price list: ₱22,400, ₱26,900 with the source files.',
   }),
 
+  // ----- Sticker & pin packages: design and printing together, for the Stickers, Pins & Print Merch Agreement -----
+  item(STICK_PKG, 'stickers', 'Sticker Starter', 1400, {
+    revisions: 2,
+    turnaround: '7–10 days',
+    tagline: 'Your first sticker sheets, designed and printed.',
+    includes: '2 small sticker designs; 15 A4 sticker sheets, premium matte or glossy, die cut; Layout on the sheets to fit the most; 2 revisions per design, not transferable between designs; A printed proof photo before the run',
+    notes: 'Items on the price list: ₱1,522.50 (15 sheets with the 5% volume discount).',
+  }),
+  item(STICK_PKG, 'stickers', 'Sticker & Pin Pack', 3200, {
+    revisions: 2,
+    turnaround: '7–10 days',
+    tagline: 'Stickers and button pins from the same designs.',
+    includes: '3 detailed designs, each usable as a sticker and a pin; 20 A4 sticker sheets, premium matte or glossy, die cut; 30 button pins, 58 mm; 2 revisions per design, not transferable between designs; A printed proof photo before the run',
+    notes: 'Items on the price list: ₱3,442 (20 sheets with the 6% volume discount).',
+  }),
+  item(STICK_PKG, 'stickers', 'Org Merch Kit', 6000, {
+    revisions: 2,
+    turnaround: '10–14 days',
+    tagline: 'For an org’s fair, recruitment or anniversary.',
+    includes: '5 detailed designs for stickers and pins; 30 A4 sticker sheets, premium matte or glossy, die cut; 50 button pins, 58 mm; 1 bookmark design and 100 bookmarks, 2 × 6 in; 2 revisions per design, not transferable between designs; A printed proof photo before the run',
+    notes: 'Items on the price list: ₱6,684 (30 sheets with the 8% volume discount).',
+  }),
+  item(STICK_PKG, 'stickers', 'Merch Booth Kit', 9900, {
+    revisions: 2,
+    turnaround: '14–21 days',
+    tagline: 'Stock for a booth or a fan event, packed and ready to sell.',
+    includes: '10 detailed designs for stickers and pins; 50 A4 sticker sheets, premium matte or glossy, die cut; 100 button pins, 58 mm (bulk price); 100 photocards and 100 bookmarks, with 1 design each; 50 packs: backing card + sleeve; 2 revisions per design, not transferable between designs; A printed proof photo before the run',
+    notes: 'Items on the price list: ₱11,395 (50 sheets with the 15% volume discount, pins at the bulk price).',
+  }),
+  // Design: a pin design costs the same as a sticker design (the sticker illustration rate card).
+  item(STICK, 'stickers', 'Sticker or pin design: small / simple', 130, { unit: 'piece', includes: 'One subject, flat colors, little or no lettering' }),
+  item(STICK, 'stickers', 'Sticker or pin design: detailed', 250, { unit: 'piece', includes: 'Full illustration with shading, props or lettering' }),
+  item(STICK, 'stickers', 'Sticker or pin designs: 2 (small)', 240),
+  item(STICK, 'stickers', 'Sticker or pin designs: 5 (small)', 600),
+  item(STICK, 'stickers', 'Sticker or pin designs: 10 (small)', 1150),
+  item(STICK, 'stickers', 'Sticker or pin designs: 2 (detailed)', 450),
+  item(STICK, 'stickers', 'Sticker or pin designs: 5 (detailed)', 1100),
+  item(STICK, 'stickers', 'Sticker or pin designs: 10 (detailed)', 2000),
+  item(STICK, 'other', 'Business card design (2 sides)', 600, { student: 450, revisions: 2, turnaround: '2–3 days' }),
+  item(STICK, 'other', 'Bookmark design', 150, { revisions: 2, turnaround: '2–3 days' }),
+  item(STICK, 'other', 'Photocard design', 120, { revisions: 2, turnaround: '2–3 days' }),
+  item(STICK, 'other', 'Postcard or greeting card design', 300, { revisions: 2, turnaround: '2–3 days' }),
+  item(STICK, 'other', 'Thank-you card, insert or hang tag design', 200, { revisions: 2, turnaround: '2–3 days' }),
+  // Printing, from the Printing page's price lists.
+  item(STICK, 'stickers', 'Sticker sheet A4: premium matte or glossy', 80, { unit: 'piece', turnaround: '4–7 days', includes: 'One A4 sheet; Kiss cut', notes: 'Sticker rate card: ₱50–₱100 a sheet by material. Minimum 3 sheets; 5% off from 15 sheets, up to 15% from 50.' }),
+  addon(STICK, 'Die cut (per A4 sheet)', 10, { unit: 'piece' }),
+  addon(STICK, 'Peel-off cut (per A4 sheet)', 17, { unit: 'piece' }),
+  item(STICK, 'merch', 'Button pin 58 mm (min. 10)', 35, { unit: 'piece', turnaround: '2–4 days', notes: '₱25 each from 100.' }),
+  item(STICK, 'merch', 'Button pin 44 mm (min. 10)', 30, { unit: 'piece', turnaround: '2–4 days', notes: '₱20 each from 100.' }),
+  item(STICK, 'merch', 'Button pin 32 mm (min. 10)', 25, { unit: 'piece', turnaround: '2–4 days', notes: '₱15 each from 100.' }),
+  item(STICK, 'merch', 'Button pin 58 mm, bulk (100 or more)', 25, { unit: 'piece', turnaround: '3–5 days' }),
+  item(STICK, 'merch', 'Button pin 44 mm, bulk (100 or more)', 20, { unit: 'piece', turnaround: '3–5 days' }),
+  item(STICK, 'merch', 'Button pin 32 mm, bulk (100 or more)', 15, { unit: 'piece', turnaround: '3–5 days' }),
+  item(STICK, 'other', 'Business cards, full color', 7.5, { unit: 'piece', turnaround: '1–3 days', notes: 'Both sides +₱2.50; laminated +₱2.50.' }),
+  item(STICK, 'other', 'Bookmarks 2 × 6 in', 12, { unit: 'piece', turnaround: '1–3 days', notes: 'Laminated +₱5; tassel or ribbon +₱5.' }),
+  item(STICK, 'other', 'Photocards 2.1 × 3.4 in', 10, { unit: 'piece', turnaround: '1–3 days', notes: 'Both sides +₱5; laminated +₱5.' }),
+  item(STICK, 'other', 'Postcards 4 × 6 in', 15, { unit: 'piece', turnaround: '1–3 days', notes: 'Both sides +₱5.' }),
+  item(STICK, 'other', 'Thank-you cards and inserts 3.5 × 2 in', 5, { unit: 'piece', turnaround: '1–3 days' }),
+  item(STICK, 'other', 'Hang tags 2 × 3.5 in, with a hole', 8, { unit: 'piece', turnaround: '1–3 days', notes: 'String or twine +₱2.' }),
+  addon(STICK, 'Packing: clear sleeve', 5, { unit: 'piece' }),
+  addon(STICK, 'Packing: backing card + sleeve', 12, { unit: 'piece' }),
+
   // ----- Merch, shirt and print design (design fees; printing quoted separately) -----
   // Sticker design rates match the POS sticker illustration rate card (November 2026: ₱130 simple, ₱250 detailed).
   item(MERCH, 'stickers', 'Sticker: small / simple', 130, { unit: 'piece' }),
@@ -260,7 +516,7 @@ export const SEED_PACKAGES: CatalogSeed[] = [
   item(MERCH, 'stickers', 'Stickers: 10 designs (small)', 1150),
   item(MERCH, 'stickers', 'Stickers: 10 designs (detailed)', 2000),
   item(MERCH, 'merch', 'ID lanyard (org-themed / custom pattern)', 500, { unit: 'piece' }),
-  item(MERCH, 'merch', 'Button pin: simple', 100, { unit: 'piece' }),
+  item(MERCH, 'merch', 'Button pin: simple', 130, { unit: 'piece' }),
   item(MERCH, 'merch', 'Button pin: detailed illustration', 250, { unit: 'piece' }),
   item(MERCH, 'merch', 'Shirt: minimal (chest / pocket)', 200, { unit: 'piece' }),
   item(MERCH, 'merch', 'Shirt: full front OR back', 900, { unit: 'piece' }),
@@ -742,7 +998,7 @@ export const SEED_PACKAGES: CatalogSeed[] = [
   addon(ADDONS, 'Tarpaulin / banner design', 1200),
   addon(ADDONS, 'Extra static post (SMM)', 450, { unit: 'piece' }),
   addon(ADDONS, 'Extra reel (SMM)', 1000, { unit: 'piece' }),
-  addon(ADDONS, 'Ads management (SMM)', 2500, { unit: 'month', tagline: 'Ad budget is paid by the client, directly to Meta.' }),
+  addon(ADDONS, 'Ads management (SMM)', 5000, { unit: 'month', tagline: 'Ad budget is paid by the client, directly to Meta. Covers up to ₱20,000 ad spend a month.' }),
 
   // ----- Ownership and buy-out (on the full package price, before discounts) -----
   pct(OWNERSHIP, 'Full IP ownership transfer', 35),
@@ -762,8 +1018,11 @@ export const SEED_PACKAGES: CatalogSeed[] = [
  * 5 = November 30, 2026: merch packages (4 tiers), event & fan and desk & everyday merch, print media
  *     packages (4 tiers), posters, booklets, food & retail and large-format items, higher large-format
  *     design prices, and the Print Media Design Agreement.
+ * 6 = December 2026: social media ads design (4 packages, 2 monthly refresh plans, single ads), ads &
+ *     management plans by account (1 to 4), sticker & pin packages and print merch, ads management
+ *     ₱5,000 a month, a pin design priced like a sticker design, and three agreements for them.
  */
-export const CATALOG_VERSION = 5;
+export const CATALOG_VERSION = 6;
 
 /**
  * Prices changed by a catalog version. A device takes the new price only where the old one is still in
@@ -788,6 +1047,9 @@ export const PRICE_CHANGES: { version: number; id: string; field?: 'price' | 'st
     ['add-ons-tarpaulin-banner-design', 800, 1200],
   ] as const).map(([id, from, to]) => ({ version: 5, id: `cat-${id}`, from: toCents(from), to: toCents(to) })),
   { version: 5, id: 'cat-print-and-stationery-design-roll-up-banner-or-standee', field: 'studentPrice', from: toCents(900), to: toCents(1400) },
+  // Version 6: ads management covers more work; a pin design costs the same as a sticker design.
+  { version: 6, id: 'cat-add-ons-ads-management-smm', from: toCents(2500), to: toCents(5000) },
+  { version: 6, id: 'cat-merch-button-pin-simple', from: toCents(100), to: toCents(130) },
 ];
 
 /** Categories in price-list order. */

@@ -32,3 +32,4 @@
 .shop-table th, .shop-table td { vertical-align: middle; }
 .shop-opt-head { gap: 2px; min-width: 150px; }
 .shop-opt-head input { font-weight: 600; }
+.print-discount b:last-of-type { color: var(--good, inherit); }

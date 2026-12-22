@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 import { Button, Segmented } from '../../components/ui';
 import { Check, Field, MoneyInput, NumberInput, Select, TextInput } from '../../components/form';
 import {
-  PACK_SIZE_LABEL, customLine, fromPrice, generalLine, illustrationLine, illustrationPrice, lineTotal, optionsFor, packLine, peelLine, sheetsLine,
+  PACK_SIZE_LABEL, customLine, fromPrice, generalLine, illustrationLine, illustrationPrice, lineTotal, optionsFor, packLine, peelLine, sheetsLine, volumeTiers,
 } from '../../domain/print';
 import { StickerSizeFields, blankSizePick, pickedSize, type SizePick } from './StickerSize';
 import { peso, type Cents } from '../../lib/money';
@@ -18,6 +18,7 @@ const KIND_LABEL: Record<LineKind, string> = {
   illustration: 'Illustration',
   print: 'General printing',
   custom: 'Other',
+  discount: 'Volume discount',
 };
 
 /**
@@ -82,6 +83,9 @@ export function PrintLineBuilder({
               : kind === 'print' && printQty && prodSize
                 ? generalLine(shop, product, prodSize.key, picked, printQty)
                 : null;
+  const tiers = volumeTiers(rates);
+  const bulkAt = prod?.bulk?.minQty ?? 0;
+  const bulkFor = (key: string) => (bulkAt > 0 ? prod?.bulk?.prices[key] : null);
   const artTier = rates.illustration.tiers.find((x) => x.key === tier);
   const artRate = artTier && designs ? illustrationPrice(artTier, designs) : null;
 
@@ -215,11 +219,16 @@ export function PrintLineBuilder({
                   {(prod?.sizes ?? []).map((s) => (
                     <option key={s.key} value={s.key}>
                       {s.name} · {peso(s.price)} each
+                      {typeof bulkFor(s.key) === 'number' ? `, ${peso(bulkFor(s.key)!)} from ${bulkAt}` : ''}
                     </option>
                   ))}
                 </Select>
               </Field>
-              <Field label="How many" htmlFor={id('print-qty')} hint={prod?.minQty ? `At least ${prod.minQty}.` : undefined}>
+              <Field
+                label="How many"
+                htmlFor={id('print-qty')}
+                hint={[prod?.minQty ? `At least ${prod.minQty}.` : '', prodSize && typeof bulkFor(prodSize.key) === 'number' ? `Bulk price from ${bulkAt}.` : ''].filter(Boolean).join(' ') || undefined}
+              >
                 <NumberInput id={id('print-qty')} decimals={false} min={1} value={printQty} onChange={setPrintQty} />
               </Field>
               {prodOptions.length ? (
@@ -255,6 +264,12 @@ export function PrintLineBuilder({
           </>
         )}
       </div>
+      {(kind === 'sheets' || kind === 'peel') && tiers.length ? (
+        <p className="muted small">
+          Sheet discount: {tiers[0].pct}% off the sheets from {tiers[0].sheets} A4 sheets in one order, up to {tiers[tiers.length - 1].pct}% from {tiers[tiers.length - 1].sheets}. Every
+          design’s sheets count together.
+        </p>
+      ) : null}
       <div className="row between wrap">
         <span className="muted small">{preview ? `${preview.label}: ${preview.qty} × ${peso(preview.unitPrice, { decimals: 2 })} = ${peso(lineTotal(preview))}` : 'Fill in the line to add it.'}</span>
         <Button

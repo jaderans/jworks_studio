@@ -9,7 +9,7 @@ import { Badge, Button, Callout, EmptyState, IconButton, Loading, PageHeader, Se
 import { Field, MoneyInput, NumberInput, SearchInput, Select, TextArea, TextInput } from '../../components/form';
 import { PaymentDialog, type PaymentPreset } from '../money/PaymentDialog';
 import {
-  DEFAULT_PRINT_RATES, PRINT_STAGE_LABEL, blankDelivery, leadDaysFor, lineTotal, perSheet, printKind, printStage, printTotals, printWarnings, shopFrom, sizeName, type PrintStage,
+  DEFAULT_PRINT_RATES, PRINT_STAGE_LABEL, blankDelivery, leadDaysFor, lineTotal, perSheet, printKind, printStage, printTotals, printWarnings, shopFrom, sizeName, withVolume, type PrintStage,
 } from '../../domain/print';
 import { approvePrint, markProofSent, readDevicePosRates, savePrintOrder, savePrintRates, setPrintStage } from '../../services/print';
 import { checkCouponForJob } from '../../services/posCoupons';
@@ -375,7 +375,13 @@ function PrintOrderDialog({ order, rates, shop, onClose }: { order: Order | 'new
   const [clientId, setClientId] = useState<string | null>(o?.job.clientId ?? null);
   const [clientName, setClientName] = useState(o?.job.clientName ?? '');
   const [contact, setContact] = useState(o?.print.contact ?? '');
-  const [lines, setLines] = useState<PrintLine[]>(o?.print.lines ?? []);
+  // The volume discount isn't a line anyone adds: it's worked out from the sheets each time the lines change.
+  const [lines, setLinesRaw] = useState<PrintLine[]>((o?.print.lines ?? []).filter((l) => l.kind !== 'discount'));
+  const [touched, setTouched] = useState(isNew);
+  const setLines = (next: PrintLine[]) => {
+    setLinesRaw(next);
+    setTouched(true);
+  };
   const [delivery, setDelivery] = useState<PrintDelivery>(o?.print.delivery ?? blankDelivery());
   const [printerId, setPrinterId] = useState(o?.print.printerId ?? '');
   const [printerPct, setPrinterPct] = useState<number | null>(o?.print.printerPct ?? rates.printerPct);
@@ -392,11 +398,13 @@ function PrintOrderDialog({ order, rates, shop, onClose }: { order: Order | 'new
   const [busy, setBusy] = useState(false);
 
   const closed = !!o && (o.stage === 'done' || o.stage === 'cancelled');
-  const draft = { lines, delivery, printerPct: printerPct ?? 0, illustratorPct: illustratorPct ?? 0, downPct: o?.print.downPct ?? rates.downPct };
-  const subtotal = sum(lines.map(lineTotal));
+  // A saved order keeps the discount it was quoted with until its lines change.
+  const priced = touched ? withVolume(rates, lines) : (o?.print.lines ?? []);
+  const draft = { lines: priced, delivery, printerPct: printerPct ?? 0, illustratorPct: illustratorPct ?? 0, downPct: o?.print.downPct ?? rates.downPct };
+  const subtotal = sum(priced.map(lineTotal));
   // A coupon is worth no more than the work it comes off.
   const t = printTotals(draft, Math.min(coupon?.discount ?? 0, subtotal));
-  const warnings = printWarnings({ lines }, rates, shop);
+  const warnings = printWarnings({ lines: priced }, rates, shop);
   const lead = leadDaysFor(lines, rates, shop);
   const hasArt = lines.some((l) => l.kind === 'illustration') || !!illustratorId;
   const client = clientId ? (clients ?? []).find((c) => c.id === clientId) : null;
@@ -425,7 +433,7 @@ function PrintOrderDialog({ order, rates, shop, onClose }: { order: Order | 'new
         clientId,
         clientName: client?.name ?? clientName,
         contact: contact || client?.phone || client?.email || '',
-        lines,
+        lines: priced,
         delivery,
         printerId: printerId || null,
         printerPct: printerPct ?? rates.printerPct,
@@ -494,20 +502,22 @@ function PrintOrderDialog({ order, rates, shop, onClose }: { order: Order | 'new
 
       <div className="stack tight">
         <span className="label strong small">What to make</span>
-        {lines.length ? (
+        {priced.length ? (
           <div className="list card flush">
-            {lines.map((l, i) => (
-              <div key={i} className="list-item">
+            {priced.map((l, i) => (
+              <div key={i} className={`list-item${l.kind === 'discount' ? ' print-discount' : ''}`}>
                 <span className="main-text grow">
                   <b>{l.label}</b>
-                  <span className="muted small">
-                    {' '}
-                    · {l.qty} × {peso(l.unitPrice, { decimals: 2 })}
-                    {l.a4 ? ` · ${l.a4} A4 sheet${l.a4 === 1 ? '' : 's'}` : ''}
-                  </span>
+                  {l.kind === 'discount' ? null : (
+                    <span className="muted small">
+                      {' '}
+                      · {l.qty} × {peso(l.unitPrice, { decimals: 2 })}
+                      {l.a4 ? ` · ${l.a4} A4 sheet${l.a4 === 1 ? '' : 's'}` : ''}
+                    </span>
+                  )}
                 </span>
                 <b>{peso(lineTotal(l))}</b>
-                {!closed ? (
+                {!closed && l.kind !== 'discount' ? (
                   <IconButton label={`Remove ${l.label}`} size="sm" onClick={() => setLines(lines.filter((_, k) => k !== i))}>
                     <Trash2 size={15} />
                   </IconButton>
@@ -681,6 +691,8 @@ function RateCardDialog({ rates, canSave, onClose }: { rates: PrintRates; canSav
   const setTier = (i: number, ch: Partial<IllustrationTier>) => setR({ ...r, illustration: { ...r.illustration, tiers: r.illustration.tiers.map((x, k) => (k === i ? { ...x, ...ch } : x)) } });
   const setTierSet = (i: number, j: number, price: Cents) => setTier(i, { sets: r.illustration.tiers[i].sets.map((x, k) => (k === j ? { ...x, price } : x)) });
   const setSizes = [...new Set(r.illustration.tiers.flatMap((x) => x.sets.map((y) => y.designs)))].sort((a, b) => a - b);
+  const volume = r.volume ?? [];
+  const setVolume = (next: { sheets: number; pct: number }[]) => setR({ ...r, volume: next });
   const save = async () => {
     try {
       await savePrintRates(r);
@@ -704,7 +716,7 @@ function RateCardDialog({ rates, canSave, onClose }: { rates: PrintRates; canSav
                 Back to the 2026 rate sheet
               </Button>
               {posRates ? (
-                <Button variant="ghost" onClick={() => setR(posRates)}>
+                <Button variant="ghost" onClick={() => setR({ ...posRates, volume: r.volume })}>
                   Use the POS&rsquo;s rate card
                 </Button>
               ) : null}
@@ -783,6 +795,50 @@ function RateCardDialog({ rates, canSave, onClose }: { rates: PrintRates; canSav
                 <NumberInput id="rc-artist" min={0} value={r.illustration.artistPct} onChange={(n) => setR({ ...r, illustration: { ...r.illustration, artistPct: Math.min(100, Math.max(0, n ?? 0)) } })} suffix="%" />
               </Field>
             </div>
+          </div>
+        </div>
+        <div className="stack tight">
+          <span className="label strong small">Sheet volume discount (Studio only)</span>
+          <p className="muted small">
+            Comes off the sticker sheets and peel-off sheets when one order reaches this many A4 sheets, every design together. It shows on service orders, quotes and the price list. The POS
+            doesn&rsquo;t use it.
+          </p>
+          {volume.length ? (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>From (A4 sheets)</th>
+                    <th className="r">Off the sheets</th>
+                    <th aria-label="Remove" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {volume.map((t, i) => (
+                    <tr key={i}>
+                      <td style={{ width: 180 }}>
+                        <NumberInput ariaLabel={`Tier ${i + 1}: from how many sheets`} decimals={false} min={1} value={t.sheets} onChange={(n) => setVolume(volume.map((x, k) => (k === i ? { ...x, sheets: Math.max(1, n ?? 1) } : x)))} suffix="sheets" />
+                      </td>
+                      <td className="r" style={{ width: 160 }}>
+                        <NumberInput ariaLabel={`Tier ${i + 1}: percent off`} min={0} value={t.pct} onChange={(n) => setVolume(volume.map((x, k) => (k === i ? { ...x, pct: Math.min(90, Math.max(0, n ?? 0)) } : x)))} suffix="%" />
+                      </td>
+                      <td className="r">
+                        <IconButton label={`Remove the ${t.sheets}-sheet tier`} size="sm" onClick={() => setVolume(volume.filter((_, k) => k !== i))}>
+                          <Trash2 size={15} />
+                        </IconButton>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="muted small">No volume discount.</p>
+          )}
+          <div className="row">
+            <Button size="sm" onClick={() => { const last = volume[volume.length - 1]; setVolume([...volume, { sheets: (last?.sheets ?? 10) + 5, pct: (last?.pct ?? 0) + 1 }]); }}>
+              <Plus size={15} /> Add a tier
+            </Button>
           </div>
         </div>
         <CutAreaFields rates={r} onChange={setR} />

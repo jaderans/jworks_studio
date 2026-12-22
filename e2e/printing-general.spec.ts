@@ -148,3 +148,54 @@ test('general printing, its own prices, the price list, printing on a quote, and
   await page.screenshot({ path: `${SHOTS}/printing-phone.png`, fullPage: true });
   expect(errors).toEqual([]);
 });
+
+test('sticker sheet volume discount from 15 sheets, and button pins at the bulk price from 100', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-22T10:00:00+08:00') });
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await freshSetup(page);
+  await page.goto('/#/printing');
+  await page.getByRole('button', { name: 'New service order' }).click();
+  const d = page.getByRole('dialog', { name: 'New service order' });
+  await d.getByLabel('Name', { exact: true }).fill('UPV Art Society');
+  await expect(d.getByText(/Sheet discount: 5% off the sheets from 15 A4 sheets in one order, up to 15% from 50/)).toBeVisible();
+  // 10 die-cut premium sheets: no discount yet.
+  await d.getByLabel('Cut').selectOption('die');
+  await d.getByLabel('A4 sheets').fill('10');
+  await d.getByRole('button', { name: 'Add to the order' }).click();
+  await expect(d.locator('.print-discount')).toHaveCount(0);
+  // 10 more (another design): 20 sheets, 6% off ₱1,800.
+  await d.getByRole('button', { name: 'Add to the order' }).click();
+  await expect(d.locator('.print-discount')).toContainText('Volume discount: 20 A4 sheets, 6% off the sticker sheets');
+  await expect(d.locator('.print-discount')).toContainText('−₱108');
+  await expect(d.getByRole('button', { name: /Remove Volume discount/ })).toHaveCount(0);
+  // 100 button pins, 58 mm: the bulk price.
+  await d.getByRole('button', { name: 'General printing', exact: true }).click();
+  await d.getByLabel('What to print').selectOption('button-pins');
+  await expect(d.getByLabel('Size', { exact: true }).locator('option', { hasText: '58 mm (2.25 in) · ₱35 each, ₱25 from 100' })).toHaveCount(1);
+  await d.getByLabel('How many').fill('100');
+  await expect(d.getByText('Button pins, 58 mm (2.25 in) · bulk price (100+): 100 × ₱25.00 = ₱2,500')).toBeVisible();
+  await d.getByRole('button', { name: 'Add to the order' }).click();
+  // ₱1,800 − ₱108 + ₱2,500
+  await expect(d.locator('.wf-row.total')).toContainText('₱4,192');
+  await page.screenshot({ path: `${SHOTS}/printing-volume-discount.png`, fullPage: true });
+  // Removing a design drops the order under 15 sheets, and the discount with it.
+  await d.locator('.list-item').first().getByRole('button', { name: /^Remove / }).click();
+  await expect(d.locator('.print-discount')).toHaveCount(0);
+  await d.getByRole('button', { name: 'Save service order' }).click();
+  await expect(d).toBeHidden();
+
+  // The rate card's tiers, and the price list with them.
+  await page.getByRole('button', { name: 'Sticker rates' }).click();
+  const rc = page.getByRole('dialog', { name: 'Sticker printing rate card' });
+  await expect(rc.getByLabel('Tier 1: from how many sheets')).toHaveValue('15');
+  await expect(rc.getByLabel('Tier 8: percent off')).toHaveValue('15');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Price list' }).click();
+  const pl = page.getByRole('dialog', { name: 'Printing price list' });
+  const list = page.waitForEvent('download');
+  await pl.getByRole('button', { name: 'PDF' }).click();
+  await (await list).saveAs(`${SHOTS}/printing-price-list-volume.pdf`);
+  await page.keyboard.press('Escape');
+  expect(errors).toEqual([]);
+});

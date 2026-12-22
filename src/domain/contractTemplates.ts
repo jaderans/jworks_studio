@@ -1147,6 +1147,329 @@ const GOVERNMENT_AGREEMENT = [
   'The office accepts electronic signatures on this agreement.',
 ];
 
+/*
+ * December 2026: social media ads (design only, and ads with management by account), and stickers,
+ * button pins and small print merch with volume discounts. Same eleven terms, reworded where the work differs.
+ */
+
+// ----- Social media ads design (design only) -----
+const ADS_QUESTIONS = [
+  '> Tell us what the ads should sell, and to whom, so every ad has one clear job.',
+  '## About the Campaign',
+  'What is your business or organization, and what are you advertising?',
+  'Which ads package do you want? :: Ads Starter | Ads Growth | Ads Campaign Set | Full Funnel Ads Kit | Ads Refresh 6 (monthly) | Ads Refresh 12 (monthly) | Single ads only | Not sure yet',
+  'What should the ads do? :: Messages/inquiries | Sales | Page likes/followers | Event sign-ups | Website visits | Store visits | Other:',
+  'Where will the ads run? :: Facebook | Instagram | TikTok | Messenger | YouTube | Not sure yet',
+  'When does the campaign start and end?',
+  '## Audience & Offer',
+  'Who are you trying to reach? (age, place, interests, students or businesses)',
+  'What is the offer? (price, promo, freebie, deadline)',
+  'Does the offer need a permit or a disclaimer? :: DTI sales promo permit | FDA-registered product | Raffle/contest rules | None | Not sure',
+  '## Ad Content',
+  'What will you provide? :: Logo & brand guide | Product photos | Videos/clips | Customer reviews | Price list | Website or landing page | Other:',
+  'Who writes the ad copy? :: Please write it | We will send it | Please polish ours',
+  'What tone should the ads use? :: Friendly | Professional | Playful | Urgent/Sale | Premium | English | Taglish | Hiligaynon | Other:',
+  'Can you share 2–3 ads you like? (links or screenshots)',
+  'Who will run the ads? :: We do | Our marketer or agency | JoshWorks (Ads & Management plan)',
+  APPROVER,
+  LAST,
+];
+const ADS_PHASES = [
+  p('Brief & Offer', 'You tell us the offer, audience, campaign goal and dates, and send your logo, photos and product details.'),
+  p('Ad Concepts', 'We plan the hook of each ad, write the copy options, and design the first version in every size.'),
+  p('Revisions', 'You send written feedback; we refine each ad within its own revision rounds.'),
+  p('Variant Design & Platform Check', 'We make the A/B variants and check every ad against the platforms’ size and text rules.'),
+  p('Handoff', 'Platform-ready files and the copy sheet are delivered once the balance is settled, ready for you or your marketer to run.'),
+];
+const ADS_TERMS = termsWith({
+  payment: {
+    body: [
+      'Ads packages and single ads: a 50% down payment is REQUIRED to start; the balance is paid before the final files are released.',
+      'Monthly ad refresh plans are paid in advance, on or before the agreed billing date each month; the month’s ads start once it is paid.',
+      'A balance still unpaid 7 days after its due date keeps the files on hold and adds a late fee of 5% of the balance per week (up to 20%).',
+      'The ad budget (ad spend) is not part of this agreement: the client pays Meta, TikTok or any other platform directly.',
+      'The prices in this contract hold for 14 days; an unsigned contract after that may be re-quoted.',
+    ],
+  },
+  cancellation: {
+    title: 'Cancellation and Monthly Term',
+    body: [
+      'Ads packages and single ads can’t be cancelled once design work begins; from then on the down payment is non-refundable.',
+      'Monthly ad refresh plans have a minimum term of 3 months; after that, either party may end the plan with 30 days’ written notice.',
+      'Ending a monthly plan during the minimum term means the remaining months of the minimum term are still due.',
+    ],
+  },
+  client: {
+    body: [
+      'The client provides the offer, prices, product details, logo and photos, and is responsible for their accuracy and for every claim the ads make.',
+      'The client confirms they own, or have permission to use, every photo, video, music track, logo, testimonial and person shown in the ads.',
+      'Promos, raffles and contests that need a DTI sales promotion permit, and products that need FDA registration, are the client’s to secure before the ads run.',
+      'All feedback, approvals, and revision requests must be submitted in writing through the agreed communication channel.',
+      'Project timelines begin only once the down payment (or the month’s fee) and complete materials are received.',
+      NO_REPLY,
+    ],
+  },
+  revisions: {
+    title: 'Ads, Variants and Revisions',
+    body: [
+      'An ad is one design delivered in the sizes its package lists (4:5 or 1:1 for the feed, 9:16 for stories and reels); a carousel is one ad of up to 5 cards.',
+      'An A/B variant is one change to an approved ad: the headline, photo, color or button. A new idea is a new ad.',
+      'Revisions are counted per ad: rounds not used on one ad cannot be moved to another. Additional rounds incur extra charges (see Add-ons).',
+      'A draft counts as approved if no written feedback arrives within 7 days of sending it.',
+      'If Meta or TikTok rejects an ad because of its design (such as too much text), JoshWorks fixes it once for free within 14 days of delivery. Rejections because of the product, the offer or the ad account are the client’s to resolve.',
+    ],
+  },
+  timeline: {
+    body: [
+      'Standard turnaround follows the selected package; monthly plans deliver the month’s new ads by the 5th working day after the month is paid and its brief is in.',
+      'Unused ads in a monthly plan don’t carry over to the next month.',
+      'Delays caused by late client feedback, incomplete materials, or unpaid balances may extend the timeline and are not the designer’s responsibility.',
+      'Final delivery is made via email or cloud storage; the client is responsible for downloading and backing up all delivered files.',
+    ],
+  },
+  files: {
+    title: 'Files, Results and Platform Rules',
+    body: [
+      'Deliverables are platform-ready PNG, JPEG and MP4 files in the sizes listed, plus a copy sheet with the headlines and texts.',
+      'Editable source files (AI, PSD, video project files) are available as paid add-ons only, unless the package includes them.',
+      'Ads are designed to follow Meta’s and TikTok’s ad rules at the time of delivery; the platforms review every ad and may change their rules.',
+      'Ad results (reach, clicks, messages, sales) depend on the budget, targeting, offer and the platforms, so no result is guaranteed.',
+      'Running the ads, targeting and the ad budget are not included unless the client takes a Social Media Ads & Management plan.',
+    ],
+  },
+});
+const ADS_AGREEMENT = [
+  AGREE_FIRST,
+  'I agree to the selected package or monthly plan pricing and any add-ons.',
+  'I understand this is design only: running the ads and the ad budget are not included, and I pay the ad platforms directly.',
+  'I am responsible for the offer, the prices and every claim in the ads, and for any permits they need.',
+  'I confirm I own, or have permission to use, the photos, videos, music, logos and people I send for the ads.',
+  'I understand revisions are counted per ad, and that a draft counts as approved if I send no feedback within 7 days.',
+  'I accept that ad results are not guaranteed, and that the platforms decide which ads they approve.',
+  'For a monthly plan: I accept payment in advance, the 3-month minimum and the 30-day notice, and that unused ads don’t carry over.',
+  'I understand that intellectual property rights remain with the designer for portfolio use unless otherwise agreed in writing.',
+  AGREE_CONSENT,
+];
+
+// ----- Social media ads & management, by account -----
+const MGMT_QUESTIONS = [
+  '> Help us set up your pages and ads. Tick what applies; blank lines can be filled in by hand.',
+  '## About You',
+  'What is your business, and what do you sell?',
+  'Which plan do you want? :: 1 account | 2 accounts | 3 accounts | 4 accounts | Not sure yet',
+  'Which accounts should we manage? :: Facebook page | Instagram | TikTok | YouTube | LinkedIn | Threads | A second page | Other:',
+  'Links to your pages and their follower counts.',
+  '## Ads',
+  'What should the ads do? :: Messages/inquiries | Sales | Followers | Event sign-ups | Website visits | Store visits | Other:',
+  'How much will you spend on ads each month (paid by you to the platforms)? :: Under ₱5,000 | ₱5,000–10,000 | ₱10,000–20,000 | Over ₱20,000 | Not sure yet',
+  'Have you run ads before? What worked and what didn’t?',
+  'Who are your customers? (age, place, interests)',
+  'Do you have Meta Business Suite and an ad account with a payment method? :: Yes | No, please help set it up | Not sure',
+  '## Content & Replies',
+  'What topics or content pillars should we cover? (products, tips, behind-the-scenes, promos, events)',
+  'What tone should the captions use? :: Formal | Friendly | Playful | Inspirational | English | Taglish | Hiligaynon | Other:',
+  'Do you have photos or videos we can use, or will you need a shoot?',
+  'Which questions should replies answer, and which should go to you? (prices, orders, complaints)',
+  'Any dates, launches, or promos coming up in the next three months?',
+  APPROVER,
+  LAST,
+];
+const MGMT_PHASES = [
+  p('Onboarding & Access', 'You add JoshWorks as a partner on your pages and ad account in Meta Business Suite (and TikTok Ads Manager), never with your password, and we review your pages, past ads and goals.'),
+  p('Monthly Content Calendar', 'We plan the month’s posts, ads and budget split, and send them for your approval.'),
+  p('Content & Ad Production', 'We design and schedule the posts, build the ad campaigns, and launch them once you approve.'),
+  p('Weekly Tuning', 'Every week we check the results, pause what doesn’t work, and move the budget to what does.'),
+  p('Monthly Report', 'We report reach, messages, cost per result and what we’ll change, and plan the next month with you.'),
+];
+const MGMT_TERMS = termsWith({
+  payment: {
+    body: [
+      'The monthly fee is paid in advance, on or before the agreed billing date each month; work for the month starts once it is paid.',
+      'The ad budget is separate: the client pays Meta, TikTok or any other platform directly, through the client’s own ad account and payment method. JoshWorks never holds the client’s ad budget.',
+      'The monthly fee covers managing up to ₱20,000 of ad spend a month; above that, management is 10% of the month’s ad spend, billed with the next month’s fee.',
+      'An unpaid month pauses the work; a fee still unpaid 7 days after its billing date adds a late fee of 5% of the fee per week (up to 20%).',
+      'The monthly fee holds for the minimum term; any change after that is agreed in writing at least 30 days ahead.',
+    ],
+  },
+  cancellation: {
+    title: 'Term and Ending the Plan',
+    body: [
+      'The plan has a minimum term of 3 months.',
+      'After the minimum term, either party may end the plan with 30 days’ written notice; work in the last paid month is finished.',
+      'Ending during the minimum term means the remaining months of the minimum term are still due.',
+      'When the plan ends, JoshWorks pauses or hands over the running ads as the client asks, and removes its own access.',
+    ],
+  },
+  client: {
+    title: 'Client Responsibilities and Access',
+    body: [
+      'The client gives JoshWorks partner or admin access through Meta Business Suite (and TikTok Ads Manager when included). JoshWorks never asks for passwords.',
+      'The client owns the pages, accounts, ad accounts, audiences and data at all times, and keeps their own payment method on the ad account.',
+      'The client provides accurate product details, prices and offers, and is responsible for every claim, price and permit (such as a DTI sales promotion permit or FDA registration) in the posts and ads.',
+      'The client approves each month’s plan and every new ad campaign in writing; planned posts not reviewed within 2 working days may go out as planned.',
+      'Replies answer common questions with answers the client approves; orders, complaints and refunds are passed to the client.',
+      NO_REPLY,
+    ],
+  },
+  revisions: {
+    title: 'Posts, Ads and Revisions',
+    body: [
+      'Each plan includes the posts, stories, ad designs and ad campaigns it lists each month; unused ones don’t carry over.',
+      'Each post and ad design includes 2 revision rounds, counted per piece; extra rounds are charged (see Add-ons).',
+      'An extra account (the same content, adapted) and extra ad campaigns are monthly add-ons.',
+      'A post or ad counts as approved if no written feedback arrives within 2 working days.',
+    ],
+  },
+  timeline: {
+    title: 'Schedule, Tuning and Reports',
+    body: [
+      'The month’s content plan is sent in its first week; posts are scheduled at the best local times.',
+      'Ads are checked and tuned every week: budgets, audiences and ads are changed to lower the cost per result.',
+      'A monthly report shows reach, engagement, messages, cost per result and the next month’s plan.',
+      'Delays caused by late approvals, missing materials, unpaid months, or account and payment problems on the client’s side are not the designer’s responsibility.',
+    ],
+  },
+  files: {
+    title: 'Results and Platform Rules',
+    body: [
+      'Results depend on the budget, the offer, the product, the competition and the platforms, so no number of followers, messages or sales is guaranteed.',
+      'Meta and TikTok review every ad and may reject ads or restrict accounts; JoshWorks follows their rules and helps with appeals, but can’t control their decisions.',
+      'Content made for the plan may be used by the client on their own channels; editable source files are available as paid add-ons only.',
+      'Photo or video shoots, influencers, giveaways and prizes are not included unless stated and are quoted separately.',
+    ],
+  },
+});
+const MGMT_AGREEMENT = [
+  AGREE_FIRST,
+  'I agree to the monthly fee for the selected plan and any add-ons.',
+  'I understand the fee is paid in advance each month, and that an unpaid month pauses the work.',
+  'I understand I pay my ad budget straight to the platforms, and that managing more than ₱20,000 of ad spend a month costs 10% of the spend.',
+  'I will give access through Meta Business Suite or the platforms’ partner access, never my password, and I keep ownership of my pages and ad accounts.',
+  'I am responsible for my prices, offers, permits and the claims in my posts and ads.',
+  'I accept the 3-month minimum term and the 30-day written notice to end the plan.',
+  'I accept that results are not guaranteed, and that the platforms decide which ads they approve.',
+  AGREE_CONSENT,
+];
+
+// ----- Stickers, button pins & print merch -----
+const STICKER_QUESTIONS = [
+  '> Tell us what to design and print. Tick what applies; blank lines can be filled in by hand.',
+  '## About the Order',
+  'What is your organization, business or event, and what are the stickers or pins for?',
+  'Which package do you want? :: Sticker Starter | Sticker & Pin Pack | Org Merch Kit | Merch Booth Kit | Single items only | Not sure yet',
+  'When do you need the finished pieces, and how will you get them? :: Pickup in Iloilo City | Courier | Other:',
+  '## Stickers',
+  'Which sticker material? :: Standard matte or glossy | Premium matte or glossy | Satin, glitter or prismatic | Holo | Clear | Kraft | Label paper | Not sure yet',
+  'Which cut? :: Kiss cut (on the sheet) | Die cut (each sticker) | Peel-off sheets | Not sure yet',
+  'How many designs, in what sizes, and about how many A4 sheets? (from 15 sheets, the volume discount applies)',
+  '## Button Pins',
+  'Which pin sizes, and how many of each? (at least 10) :: 58 mm | 44 mm | 32 mm',
+  'Should the pins use the sticker designs? :: Yes, the same designs | No, separate pin designs | No pins',
+  '## Print Merch',
+  'What else should we print? :: Business cards | Bookmarks | Photocards | Postcards | Thank-you cards/inserts | Hang tags | Other:',
+  'How many of each, and which finish? :: Laminated | Both sides | Tassel or ribbon | Rounded corners | None',
+  'How should they be packed? :: In bulk | One by one in sleeves | With backing cards',
+  '## Artwork',
+  'Do you have print-ready artwork? :: Yes, we will send it | Please design it | Please fix ours for print',
+  'Do you own, or have permission to use, every logo, character and photo? :: Yes | Fan art or idol photos (please advise) | Not sure',
+  'What style do you want? :: Cute/Kawaii | Bold & Edgy | Minimalist | Vintage/Retro | Anime/Comic | Org or school colors | Other:',
+  APPROVER,
+  LAST,
+];
+const STICKER_PHASES = [
+  p('Order & Brief', 'You pick a package or tick the items, sizes and quantities, and describe the designs you want.'),
+  p('Design', 'We draw the sticker and pin designs and lay out the print merch; one design can be both a sticker and a pin.'),
+  p('Proof', 'We send a digital proof of every sheet, pin and card, with its size, quantity and cut lines, for your written approval.'),
+  p('Production Run', 'We print, cut and press once the proof is approved and the down payment is in.'),
+  p('Quality Check & Release', 'We check, count and pack every piece; pick up in Iloilo City, or we ship by courier, once the balance is paid.'),
+];
+/** The sheet volume discount, as the contract states it (the same tiers as the Printing page's default). */
+const VOLUME_LINES = [
+  'Volume discount on sticker sheets, counted on all the A4 sheets (sticker and peel-off sheets, every design together) in one order. Packaging and design are not discounted:',
+  '15–19 sheets: 5% off the sheets',
+  '20–24 sheets: 6% off',
+  '25–29 sheets: 7% off',
+  '30–34 sheets: 8% off',
+  '35–39 sheets: 9% off',
+  '40–44 sheets: 10% off',
+  '45–49 sheets: 12% off',
+  '50 sheets or more: 15% off',
+];
+const STICKER_TERMS = termsWith({
+  payment: {
+    title: 'Payment, Minimums and Volume Discounts',
+    body: [
+      'A 50% down payment is REQUIRED before printing; printing starts only after the down payment and the client’s written approval of the proof.',
+      'The balance is paid before pickup or delivery; a balance still unpaid 7 days after the order is ready adds a late fee of 5% of the balance per week (up to 20%).',
+      'Minimum orders: 3 A4 sticker sheets, and 10 button pins.',
+      'Button pins: 58 mm ₱35, 44 mm ₱30 and 32 mm ₱25 each; from 100 pins of one size, the bulk price is ₱25, ₱20 and ₱15 each.',
+      ...VOLUME_LINES,
+      'The prices in this contract hold for 14 days; an unsigned contract after that may be re-quoted.',
+    ],
+  },
+  cancellation: {
+    title: 'Order Cancellation and Changes',
+    body: [
+      'An order can’t be cancelled once printing starts (after proof approval and the down payment); from then on the down payment is non-refundable.',
+      'Before printing starts, an order can be cancelled; design work already done is billed.',
+      'Changing designs, sizes, materials or quantities after proof approval is a new order and may change the price and the ready date.',
+    ],
+  },
+  client: {
+    body: [
+      'The client sends the artwork, text, sizes and quantities in writing, or approves the designs JoshWorks makes.',
+      'The client confirms they own, or have permission to use, every logo, character, photo and artwork sent for printing. JoshWorks may decline designs that copy a brand, an artist’s work or a person’s photo without permission.',
+      'Fan merch (idol photos, anime or game characters) is printed at the client’s own risk; selling it is the client’s responsibility.',
+      'All approvals and changes are made in writing through the agreed communication channel.',
+      NO_REPLY,
+    ],
+  },
+  ip: {
+    body: [
+      'Artwork the client supplies stays the client’s property; JoshWorks uses it only for this order.',
+      'Designs created by JoshWorks may be used by the client on the stickers, pins and print merch ordered, and reordered from JoshWorks at the current rates; other products or licensing need the ownership add-on.',
+      'JoshWorks may photograph the finished pieces for its portfolio and social media unless an NDA is agreed.',
+    ],
+  },
+  revisions: {
+    title: 'Designs, Proofs and Revisions',
+    body: [
+      'A pin design costs the same as a sticker design: ₱130 small or simple, ₱250 detailed, with lower prices for sets of 2, 5 and 10. One design can be used as both a sticker and a pin.',
+      'Each design includes the revision rounds in the package, counted per design: rounds not used on one design cannot be moved to another. Additional rounds incur extra charges (see Add-ons).',
+      'Every order gets a digital proof (layout, size, quantity and cut lines) to approve in writing before printing.',
+      'The approved proof is final: spelling, names and quantities on it are the client’s responsibility, and changes after approval are reprints at the client’s cost.',
+    ],
+  },
+  timeline: {
+    title: 'Making and Delivery',
+    body: [
+      'Stickers are ready in 4–7 working days, and button pins and print merch in 1–4 working days, after proof approval and the down payment; big orders may take longer, as the quote says.',
+      'Pickup is in Iloilo City; courier delivery is at the client’s cost. Once handed to the courier, delays and damage in transit are the courier’s, and JoshWorks helps file the claim.',
+      'Finished orders not picked up within 60 days of being ready may be disposed of, and payments made are kept.',
+      'Late approvals, missing artwork or unpaid balances move the ready date.',
+    ],
+  },
+  files: {
+    title: 'Quality, Colors and Defects',
+    body: [
+      'Printed colors may differ from the screen, especially on holo, glitter, satin and clear stock; the approved proof is the reference.',
+      'Stickers are cut inside the cutter’s area with a small gap between them; sticker counts per sheet are estimates, and custom shapes can fit more or fewer.',
+      'Small differences in cut, color and pin centering between pieces are normal. Defective pieces must be reported within 3 days of pickup or delivery, with photos, and are remade or refunded.',
+      'Print-ready files of the designs JoshWorks makes are sent on request; editable source files are paid add-ons.',
+    ],
+  },
+});
+const STICKER_AGREEMENT = [
+  AGREE_FIRST,
+  'I agree to the selected package or items, quantities and prices, and any add-ons.',
+  'I understand printing starts only after I approve the proof in writing and pay the down payment, and that the order can’t be cancelled after that.',
+  'I accept the minimums (3 A4 sticker sheets and 10 button pins), and that volume discounts and bulk pin prices follow the tiers in this contract.',
+  'I confirm I own, or have permission to use, all artwork, logos, characters and photos I send for printing.',
+  'I accept that printed colors may differ from the screen, and that defects must be reported within 3 days of receiving the order.',
+  'I understand the balance is paid before pickup or delivery, that courier fees are mine, and that unclaimed orders may be disposed of after 60 days.',
+  AGREE_CONSENT,
+];
+
 export const SEED_TEMPLATES: TemplateSeed[] = [
   {
     ...STD,
@@ -1543,6 +1866,62 @@ export const SEED_TEMPLATES: TemplateSeed[] = [
     sections: PRINT_TERMS,
     agreement: PRINT_AGREEMENT,
     sort: 21,
+  },
+  {
+    ...STD,
+    id: 'tpl-ads-design',
+    name: 'Social Media Ads Design Agreement',
+    tagline: 'Static, carousel & video ads for Facebook, Instagram & TikTok',
+    subtitle: 'Universal (Business / Student)',
+    frame: 'general',
+    categories: ['Ads design packages', 'Social media ads design', ...ADD],
+    audience: 'any',
+    covers:
+      'Design of paid social media ads — static, carousel and short video ads sized for Facebook, Instagram and TikTok, with ad copy — as an ads package, a monthly ad refresh, or ad by ad. Design only: running the ads, targeting and the ad budget are not included.',
+    phases: ADS_PHASES,
+    phasesNote: 'Monthly ad refresh plans repeat these steps every month, with the new ads due by the 5th working day.',
+    briefTitle: 'Social Media Ads Questionnaire',
+    brief: ADS_QUESTIONS,
+    sections: ADS_TERMS,
+    agreement: ADS_AGREEMENT,
+    sort: 22,
+  },
+  {
+    ...STD,
+    id: 'tpl-ads-management',
+    name: 'Social Media Ads & Management Agreement',
+    tagline: 'Monthly content, replies and paid ads, priced by account',
+    subtitle: 'Business / Commercial',
+    frame: 'general',
+    categories: ['Social media ads & management', 'Social media ads design', ...ADD],
+    audience: 'business',
+    covers:
+      'Monthly social media management with paid ads — content, posting, replies, ad designs, ad setup, targeting and weekly tuning, and a monthly report — priced by the number of accounts managed. The ad budget is the client’s, paid straight to Meta or TikTok.',
+    phases: MGMT_PHASES,
+    briefTitle: 'Social Media Ads & Management Questionnaire',
+    brief: MGMT_QUESTIONS,
+    sections: MGMT_TERMS,
+    agreement: MGMT_AGREEMENT,
+    sort: 23,
+  },
+  {
+    ...STD,
+    id: 'tpl-sticker-pins',
+    name: 'Stickers, Pins & Print Merch Agreement',
+    tagline: 'Sticker & button pin design and printing, plus small print merch',
+    subtitle: 'Universal (Business / Student)',
+    frame: 'merch',
+    categories: ['Sticker & pin packages', 'Stickers, pins & print merch', ...ADD],
+    audience: 'any',
+    covers:
+      'Design and printing of stickers (sheets, die-cut and peel-off), button pins (58, 44 and 32 mm) and small print merch — business cards, bookmarks, photocards, postcards, thank-you cards and hang tags — as a sticker & pin package or item by item, with volume discounts on sticker sheets and bulk prices on pins.',
+    phases: STICKER_PHASES,
+    phasesNote: 'Bring your own print-ready artwork and we skip the design step; the proof still comes first.',
+    briefTitle: 'Stickers, Pins & Print Merch Questionnaire',
+    brief: STICKER_QUESTIONS,
+    sections: STICKER_TERMS,
+    agreement: STICKER_AGREEMENT,
+    sort: 24,
   },
 ];
 

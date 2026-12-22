@@ -526,7 +526,7 @@ export interface ContractBlock {
 
 export type JobType =
   | 'Branding' | 'General' | 'Merch' | '3D Model' | 'Video Editing' | 'Campaign' | 'SMM / Retainer' | 'Pop-up / Stickers' | 'Sticker Printing'
-  | 'Publication' | 'Academic' | 'Print Media' | 'Web' | 'Motion' | 'Training';
+  | 'Publication' | 'Academic' | 'Print Media' | 'Web' | 'Motion' | 'Training' | 'Social Media Ads';
 
 export type JobStatus = 'inquiry' | 'not-started' | 'in-progress' | 'review' | 'revisions' | 'completed' | 'blocked' | 'cancelled';
 
@@ -675,6 +675,13 @@ export interface PrintRates {
   /** The printer's share of the print work (not the illustration or the delivery fee), %. */
   printerPct: number;
   illustration: { tiers: IllustrationTier[]; artistPct: number };
+  /** Studio only: % off the sticker sheets (and peel-off sheets) from a number of A4 sheets in one order, lowest first. */
+  volume?: VolumeTier[];
+}
+/** From this many A4 sheets in one order, this % off the sheets. */
+export interface VolumeTier {
+  sheets: number;
+  pct: number;
 }
 /** One size of a general printing product, and its price for one piece. */
 export interface PrintProductSize {
@@ -699,6 +706,8 @@ export interface PrintProduct {
   options: PrintProductOption[];
   /** Fewest pieces in one order (0 = no minimum). */
   minQty: number;
+  /** A lower price per piece from a quantity on (button pins from 100), by size; a size without one keeps its price. */
+  bulk?: { minQty: number; prices: Record<string, Cents | null> };
 }
 /** General printing: everything that isn't stickers (Settings key 'printShop'). Studio only; the POS doesn't sell it. */
 export interface PrintShop {
@@ -708,8 +717,8 @@ export interface PrintShop {
   leadDays: { min: number; max: number };
 }
 export interface PrintLine {
-  /** 'print': general printing (business cards, menu boards, prints…), from the printShop setting. */
-  kind: 'sheets' | 'peel' | 'pack' | 'custom' | 'illustration' | 'print';
+  /** 'print': general printing (business cards, menu boards, prints…), from the printShop setting. 'discount': the sheet volume discount, worked out from the order's A4 sheets (a negative price). */
+  kind: 'sheets' | 'peel' | 'pack' | 'custom' | 'illustration' | 'print' | 'discount';
   label: string;
   qty: number;
   unitPrice: Cents;

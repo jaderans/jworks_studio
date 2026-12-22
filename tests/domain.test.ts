@@ -112,6 +112,27 @@ describe('pricing', () => {
     }
   });
 
+  it('prices ads & management by account, and the monthly ad refresh plans, above the 30% minimum margin', () => {
+    const plans = SEED_PACKAGES.filter((p) => p.category === 'Social media ads & management' && p.kind !== 'addon');
+    expect(plans.map((p) => [p.name, p.price])).toEqual([
+      ['Ads & Management: 1 account', toCents(11800)],
+      ['Ads & Management: 2 accounts', toCents(18500)],
+      ['Ads & Management: 3 accounts', toCents(27500)],
+      ['Ads & Management: 4 accounts', toCents(32800)],
+    ]);
+    const refresh = SEED_PACKAGES.filter((p) => p.category === 'Ads design packages' && p.unit === 'month');
+    expect(refresh.map((p) => p.price)).toEqual([toCents(4200), toCents(8800)]);
+    for (const p of [...plans, ...refresh]) {
+      const c = costCheck(p as unknown as Package, DEFAULT_RATES);
+      expect(c.margin as number, p.name).toBeGreaterThanOrEqual(30);
+      expect(c.verdict, p.name).toBe('ok');
+      expect(p.minTermMonths, p.name).toBe(3);
+    }
+    for (const p of plans) expect(p.includes.join(' '), p.name).toMatch(/up to ₱20,000 ad spend a month; above that, 10% of the spend/);
+    expect(SEED_PACKAGES.find((p) => p.name === 'Extra account (same content, adapted)')).toMatchObject({ price: toCents(2500), unit: 'month' });
+    expect(SEED_PACKAGES.find((p) => p.name === 'Ads management (SMM)')?.price).toBe(toCents(5000));
+  });
+
   it('works out the Starter cost from the team’s hourly rates', () => {
     const c = costCheck(pkg('Starter'), DEFAULT_RATES);
     // 8 × 0.75 h × ₱280 + 8 × 0.25 h × ₱120 + 1 h × ₱120 + 1 h × ₱120 = ₱2,160, plus 25% overhead.

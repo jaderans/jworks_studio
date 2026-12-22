@@ -45,7 +45,7 @@ describe('setup', () => {
     expect(members[0]).toMatchObject({ name: 'Joshua', appRole: 'owner' });
     expect(members[0].skills).toEqual(expect.arrayContaining(['branding', 'merch']));
     const pkgs = alive(await db.packages.toArray());
-    expect(pkgs.filter((p) => p.kind === 'smm').sort((a, b) => a.sort - b.sort).map((p) => p.name)).toEqual(['Starter', 'Growth', 'Plus']);
+    expect(pkgs.filter((p) => p.kind === 'smm').sort((a, b) => a.sort - b.sort).map((p) => p.name)).toEqual(['Starter', 'Growth', 'Plus', 'Ads & Management: 1 account', 'Ads & Management: 2 accounts', 'Ads & Management: 3 accounts', 'Ads & Management: 4 accounts']);
     expect(alive(await db.contractTemplates.toArray()).length).toBeGreaterThanOrEqual(13);
     expect((await db.snippets.count()) > 0).toBe(true);
     expect((await getSetting('business')).name).toBe('JoshWorks');

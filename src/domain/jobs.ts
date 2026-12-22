@@ -3,7 +3,7 @@ import type { Job, JobProgress, JobStatus, JobType, JobView, Priority, Syncable 
 /** Jobs are the commission tracker's rows: one client commission each. */
 
 export const JOB_TYPES: JobType[] = [
-  'Branding', 'General', 'Merch', 'Print Media', 'Publication', 'Academic', 'Campaign', 'Video Editing', 'Motion', '3D Model', 'Web', 'SMM / Retainer', 'Pop-up / Stickers', 'Sticker Printing', 'Training',
+  'Branding', 'General', 'Merch', 'Print Media', 'Publication', 'Academic', 'Campaign', 'Video Editing', 'Motion', '3D Model', 'Web', 'SMM / Retainer', 'Social Media Ads', 'Pop-up / Stickers', 'Sticker Printing', 'Training',
 ];
 
 export const JOB_STATUS_LABEL: Record<JobStatus, string> = {
@@ -48,6 +48,8 @@ export function typeFromTracker(text: string): JobType {
   const hit = JOB_TYPES.find((x) => x.toLowerCase() === t);
   if (hit) return hit;
   if (t.includes('smm') || t.includes('retainer')) return 'SMM / Retainer';
+  // Paid ads: ad designs, boosted posts, Meta and TikTok ads.
+  if (/\bads?\b|boost/.test(t)) return 'Social Media Ads';
   if (t.includes('sticker') || t.includes('pop')) return 'Pop-up / Stickers';
   if (t.includes('video')) return 'Video Editing';
   if (t.includes('3d')) return '3D Model';

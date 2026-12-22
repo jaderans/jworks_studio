@@ -6,6 +6,7 @@ import { EMPTY_PROGRESS } from '../domain/jobs';
 import { exactPct } from '../domain/posFeed';
 import { jobBalance } from '../domain/money';
 import {
+  DEFAULT_PRINT_SHOP,
   PRINT_STAGE_LABEL, STAGE_STATUS, addWorkingDays, leadDaysFor, lineTotal, printKind, printStage, printTitle, printTotals, ratesFrom, shopFrom, type PrintStage,
 } from '../domain/print';
 import { nextJobNo, saveProgress } from './jobs';
@@ -49,7 +50,8 @@ function check(o: PrintOrderInput) {
   for (const l of o.lines) {
     if (!l.label.trim()) throw new Error('Every line needs a description.');
     if (!(l.qty > 0)) throw new Error(`Set how many for ${l.label}.`);
-    if (!(l.unitPrice >= 0)) throw new Error(`Set the price of ${l.label}.`);
+    // Only the volume discount comes off; every other line has a price.
+    if (l.kind === 'discount' ? !(l.unitPrice <= 0) : !(l.unitPrice >= 0)) throw new Error(`Set the price of ${l.label}.`);
   }
   if (o.delivery.method === 'courier' && !o.delivery.address.trim()) throw new Error('Add the delivery address for the courier.');
 }
@@ -96,7 +98,7 @@ function itemsOf(lines: readonly PrintLine[], delivery: PrintDelivery): Proposal
 
 /** "3 × Premium Matte or Glossy… Pickup. Design CS01. Files: …" for the job's brief. */
 function briefOf(p: PrintJob): string {
-  const what = p.lines.map((l) => `${l.qty} × ${l.label}`).join('; ');
+  const what = p.lines.filter((l) => l.kind !== 'discount').map((l) => `${l.qty} × ${l.label}`).join('; ');
   const how = p.delivery.method === 'courier' ? `Courier${p.delivery.courier ? ` (${p.delivery.courier})` : ''} to ${p.delivery.address}.` : 'Pickup in Iloilo City.';
   return [`${printKind(p.lines)}: ${what}.`, how, p.designNo ? `Design no. ${p.designNo}.` : '', p.contact ? `Contact: ${p.contact}.` : '', p.notes].filter(Boolean).join('\n');
 }
@@ -256,7 +258,9 @@ export { PRINT_STAGE_LABEL };
 // ----- the rate card -----
 
 export async function savePrintRates(r: PrintRates): Promise<void> {
-  await setSetting('printRates', { ...r, ratesVersion: 2 });
+  // Volume tiers in order, one per sheet count.
+  const volume = [...new Map((r.volume ?? []).filter((t) => t.sheets > 0 && t.pct > 0).map((t) => [Math.floor(t.sheets), { sheets: Math.floor(t.sheets), pct: t.pct }])).values()].sort((a, b) => a.sheets - b.sheets);
+  await setSetting('printRates', { ...r, volume, ratesVersion: 2 });
   await audit('price', 'settings', 'printRates', 'Saved the sticker printing rate card');
 }
 
@@ -270,7 +274,7 @@ export async function savePrintShop(shop: PrintShop): Promise<void> {
   }
   await setSetting('printShop', {
     ...clean,
-    version: clean.version ?? 1,
+    version: Math.max(clean.version ?? 1, DEFAULT_PRINT_SHOP.version ?? 1),
     products: clean.products.map((p) => ({ ...p, name: p.name.trim(), note: p.note.trim(), sizes: p.sizes.map((x) => ({ ...x, name: x.name.trim() })), options: p.options.filter((o) => o.name.trim()).map((o) => ({ ...o, name: o.name.trim() })) })),
   });
   await audit('price', 'settings', 'printShop', 'Saved the general printing prices');

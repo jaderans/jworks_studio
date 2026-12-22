@@ -45,9 +45,9 @@ test('merch packages and the print media contract', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-30T10:00:00+08:00') });
   await freshSetup(page);
 
-  // 22 templates, the print media one among them.
+  // 25 templates, the print media one among them.
   await page.goto('/#/docs/templates');
-  await expect(page.locator('.template-card')).toHaveCount(22);
+  await expect(page.locator('.template-card')).toHaveCount(25);
   await expect(page.locator('.template-card', { hasText: 'Print Media Design Agreement' })).toBeVisible();
 
   await contractPdf(
@@ -68,5 +68,42 @@ test('merch packages and the print media contract', async ({ page }) => {
       { section: /^Print & stationery design/, name: /Billboard.*₱6,000/ },
     ],
     'print-media-contract',
+  );
+});
+
+test('social media ads and the stickers, pins & print merch contracts (December 2026)', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-22T10:00:00+08:00') });
+  await freshSetup(page);
+  await page.goto('/#/docs/templates');
+  for (const name of ['Social Media Ads Design Agreement', 'Social Media Ads & Management Agreement', 'Stickers, Pins & Print Merch Agreement']) {
+    await expect(page.locator('.template-card', { hasText: name })).toBeVisible();
+  }
+
+  await contractPdf(
+    page,
+    /Social Media Ads Design Agreement/,
+    [
+      { section: /^Ads design packages/, name: /Ads Growth.*₱7,800/ },
+      { section: /^Social media ads design/, name: /Video ad: up to 15 seconds/ },
+    ],
+    'ads-design-contract',
+  );
+  await contractPdf(
+    page,
+    /Social Media Ads & Management Agreement/,
+    [
+      { section: /^Social media ads & management/, name: /Ads & Management: 2 accounts.*₱18,500/ },
+      { section: /^Social media ads & management/, name: /Extra account/ },
+    ],
+    'ads-management-contract',
+  );
+  await contractPdf(
+    page,
+    /Stickers, Pins & Print Merch Agreement/,
+    [
+      { section: /^Sticker & pin packages/, name: /Sticker & Pin Pack.*₱3,200/ },
+      { section: /^Stickers, pins & print merch/, name: /Button pin 58 mm \(min\. 10\)/ },
+    ],
+    'sticker-pins-contract',
   );
 });

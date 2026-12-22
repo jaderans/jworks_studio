@@ -7,10 +7,10 @@ import { getSetting, setSetting } from '../src/db/settings';
 import { runSetup } from '../src/services/setup';
 import { saveMember } from '../src/services/team';
 import { savePayment } from '../src/services/money';
-import { approvePrint, markProofSent, printBalance, savePrintOrder, savePrintShop, setPrintStage, type PrintOrderInput } from '../src/services/print';
+import { approvePrint, markProofSent, printBalance, savePrintOrder, savePrintRates, savePrintShop, setPrintStage, type PrintOrderInput } from '../src/services/print';
 import {
-  DEFAULT_PRINT_RATES as R, DEFAULT_PRINT_SHOP as S, addWorkingDays, blankDelivery, fromPrice, generalLine, illustrationLine, illustrationPrice, leadDaysFor, lineTotal, perSheet, printKind, printStage, printTitle,
-  printTotals, printWarnings, ratesFrom, sheetsLine, shopFrom, stickerFit,
+  DEFAULT_PRINT_RATES as R, DEFAULT_PRINT_SHOP as S, addWorkingDays, blankDelivery, bulkPrice, fromPrice, generalLine, illustrationLine, illustrationPrice, leadDaysFor, lineTotal, packLine, peelLine, perSheet, printKind,
+  printStage, printTitle, printTotals, printWarnings, ratesFrom, sheetsLine, shopFrom, stickerFit, volumeLine, volumeTier, volumeTiers, withVolume,
 } from '../src/domain/print';
 import { payoutSummary } from '../src/domain/money';
 import { toCents } from '../src/lib/money';
@@ -231,5 +231,72 @@ describe('general printing: business cards, menu boards, QR standees…', () => 
     expect(saved.products.at(-1)).toMatchObject({ name: 'Tarpaulin', options: [] });
     await expect(savePrintShop({ ...S, products: [{ key: 'x', name: '', note: '', sizes: [], options: [], minQty: 0 }] })).rejects.toThrow(/needs a name/);
     await expect(savePrintShop({ ...S, products: [{ key: 'x', name: 'Mugs', note: '', sizes: [], options: [], minQty: 0 }] })).rejects.toThrow(/at least one size/);
+  });
+});
+
+describe('sticker sheet volume discounts and button pin bulk prices (December 2026)', () => {
+  it('takes 5% off the sheets from 15 A4 sheets, up to 15% from 50, every design together', () => {
+    const at = (n: number) => volumeTier(R, n)?.pct ?? 0;
+    expect([10, 14, 15, 19, 20, 25, 30, 35, 40, 45, 49, 50, 80].map(at)).toEqual([0, 0, 5, 5, 6, 7, 8, 9, 10, 12, 12, 15, 15]);
+    // The first tier is 15 sheets: there's no 10-sheet discount.
+    expect(volumeTiers(R).map((t) => t.sheets)).toEqual([15, 20, 25, 30, 35, 40, 45, 50]);
+    const a = sheetsLine(R, 'prem-matte-glossy', 'die', 10); // 10 × ₱90
+    const b = sheetsLine(R, 'std-matte-glossy', 'kiss', 5); // 5 × ₱60
+    const pack = packLine(R, 'sleeve', 'small', 20); // not discounted
+    expect(volumeLine(R, [a, pack])).toBeNull();
+    const v = volumeLine(R, [a, b, pack])!;
+    // (₱900 + ₱300) × 5%
+    expect(v).toMatchObject({ kind: 'discount', qty: 1, a4: 0, unitPrice: -P(60), label: 'Volume discount: 15 A4 sheets, 5% off the sticker sheets' });
+    const priced = withVolume(R, [a, b, pack]);
+    expect(priced.at(-1)).toEqual(v);
+    // Worked out again each time: one discount line at most, gone below the first tier.
+    expect(withVolume(R, [...priced, a]).filter((l) => l.kind === 'discount')).toEqual([volumeLine(R, [a, b, pack, a])]);
+    expect(withVolume(R, [a, v])).toEqual([a]);
+    expect(printTotals({ lines: priced, delivery: blankDelivery(), printerPct: 0, illustratorPct: 0, downPct: 50 }).subtotal).toBe(P(900 + 300 + 100 - 60));
+    expect(printTitle(priced)).not.toMatch(/discount/i);
+    expect(printWarnings({ lines: priced }, R)).toEqual([]);
+    // Peel-off sheets count as sheets too.
+    const peel = peelLine(R, 'prem-matte-glossy', R.peelSizes[0].key, R.peelSizes[0].perA4 * 20);
+    expect(volumeLine(R, [peel])?.label).toBe('Volume discount: 20 A4 sheets, 6% off the sticker sheets');
+    // No tiers, no discount; a saved rate card from before the tiers gets them.
+    expect(volumeLine({ volume: [] }, [a, b])).toBeNull();
+    expect(ratesFrom({ minSheets: 3 }).volume).toEqual(R.volume);
+  });
+
+  it('saves an order with its discount line, and the owner’s own tiers in order', async () => {
+    const ownerId = await runSetup({ businessName: 'JoshWorks', ownerName: 'Joshua', ownerRole: 'Brand, Logo & Shirt Design', pin: '', deviceName: 'Laptop', seedPackages: false });
+    setActor(ownerId);
+    const lines = withVolume(R, [sheetsLine(R, 'prem-matte-glossy', 'die', 20)]);
+    const base = { clientId: null, clientName: 'Mira Bakeshop', contact: '', delivery: blankDelivery(), printerId: null, printerPct: 20, illustratorId: null, illustratorPct: 0, designNo: '', files: '', notes: '' };
+    const res = await savePrintOrder(null, { ...base, lines });
+    // 20 × ₱90 = ₱1,800, 6% off: ₱108.
+    expect((await db.jobMoney.get(res.jobId))?.total).toBe(P(1692));
+    expect((await db.jobs.get(res.jobId))?.brief).not.toMatch(/Volume discount/);
+    await expect(savePrintOrder(null, { ...base, lines: [lines[0], { ...lines[1], unitPrice: P(10) }] })).rejects.toThrow(/Set the price/);
+    await savePrintRates({ ...R, volume: [{ sheets: 30, pct: 8 }, { sheets: 15, pct: 5 }, { sheets: 15, pct: 4 }, { sheets: 0, pct: 3 }] });
+    expect((await getSetting('printRates')).volume).toEqual([{ sheets: 15, pct: 4 }, { sheets: 30, pct: 8 }]);
+  });
+
+  it('prices button pins from 10, with the bulk price from 100 of a size, and the new print merch', () => {
+    const pins = S.products.find((p) => p.key === 'button-pins')!;
+    expect(pins.minQty).toBe(10);
+    expect(pins.sizes.map((z) => [z.key, z.price])).toEqual([['58mm', P(35)], ['44mm', P(30)], ['32mm', P(25)]]);
+    expect(generalLine(S, 'button-pins', '58mm', [], 99)).toMatchObject({ unitPrice: P(35), label: 'Button pins, 58 mm (2.25 in)' });
+    expect(generalLine(S, 'button-pins', '58mm', [], 100)).toMatchObject({ unitPrice: P(25), label: 'Button pins, 58 mm (2.25 in) · bulk price (100+)' });
+    expect([generalLine(S, 'button-pins', '44mm', [], 150)?.unitPrice, generalLine(S, 'button-pins', '32mm', [], 100)?.unitPrice]).toEqual([P(20), P(15)]);
+    expect(bulkPrice(pins, '32mm', 12)).toBeNull();
+    expect(printWarnings({ lines: [generalLine(S, 'button-pins', '32mm', [], 5)!] }, R, S)).toEqual(['Button pins: at least 10 per order (5 here).']);
+    for (const k of ['bookmarks', 'photocards', 'postcards', 'inserts']) expect(S.products.find((p) => p.key === k), k).toBeTruthy();
+    // 100 laminated bookmarks with tassels: ₱12 + ₱5 + ₱5 each.
+    expect(lineTotal(generalLine(S, 'bookmarks', '2x6', ['laminated', 'tassel'], 100)!)).toBe(P(2200));
+  });
+
+  it('adds the new products to a price list saved before them, once', () => {
+    const v1 = { version: 1, leadDays: { min: 1, max: 3 }, products: [S.products[0]] };
+    const up = shopFrom(v1);
+    expect(up.version).toBe(2);
+    expect(up.products.map((p) => p.key)).toEqual(['business-cards', 'button-pins', 'bookmarks', 'photocards', 'postcards', 'inserts']);
+    // Saved at version 2 without the pins: the owner removed them, so they stay out.
+    expect(shopFrom({ ...v1, version: 2 }).products.map((p) => p.key)).toEqual(['business-cards']);
   });
 });
