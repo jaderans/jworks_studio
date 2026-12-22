@@ -2,13 +2,13 @@ import { useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, FileUp, Megaphone, Users } from 'lucide-react';
 import logo from '../../assets/brand/logo-128.png';
 import { Button, Callout } from '../../components/ui';
-import { Check, Field, TextInput } from '../../components/form';
+import { Check, Field, TextArea, TextInput } from '../../components/form';
 import { runRestoreSetup, runSetup } from '../../services/setup';
 import { parseBackup, type BackupFile } from '../../services/backup';
 import { readFileAsText } from '../../lib/files';
 import { useApp } from '../../app/AppContext';
 import { setLanding } from '../../app/landing';
-import { linkRoute } from '../../sync/config';
+import { linkRoute, parseFirebaseConfig, signInRoute, slugify } from '../../sync/config';
 import { ImportSection } from '../settings/ImportSection';
 
 type Step = 'welcome' | 'business' | 'import' | 'join' | 'restore';
@@ -27,6 +27,9 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
   const [backup, setBackup] = useState<BackupFile | null>(null);
   const [pasted, setPasted] = useState('');
   const [pasteError, setPasteError] = useState('');
+  const [configText, setConfigText] = useState('');
+  const [teamName, setTeamName] = useState('joshworks');
+  const [configError, setConfigError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
   const create = async () => {
@@ -68,15 +71,15 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
           <div className="stack">
             <p className="muted">Run the studio in one place: jobs and deadlines, clients, quotes, contracts and invoices on the JoshWorks letterhead, payments and designer payouts, BIR, and the content calendar. It works offline and syncs the team when you turn it on.</p>
             <div className="grid-2">
-              <button type="button" className="card pad-lg" style={{ textAlign: 'left', cursor: 'pointer' }} onClick={() => setStep('business')}>
-                <Megaphone size={28} className="teal" />
-                <h2>Set it up</h2>
-                <p className="muted">I’m the owner and this is my main device.</p>
-              </button>
               <button type="button" className="card pad-lg" style={{ textAlign: 'left', cursor: 'pointer' }} onClick={() => setStep('join')}>
                 <Users size={28} className="teal" />
-                <h2>Team member? Sign in</h2>
-                <p className="muted">I’m on the JoshWorks team and have my email and password.</p>
+                <h2>Sign in</h2>
+                <p className="muted">JoshWorks Studio already runs on another device, yours or the team’s. Owner or team member: your jobs, clients, prices and contracts come down to this one.</p>
+              </button>
+              <button type="button" className="card pad-lg" style={{ textAlign: 'left', cursor: 'pointer' }} onClick={() => setStep('business')}>
+                <Megaphone size={28} className="teal" />
+                <h2>Start a new studio</h2>
+                <p className="muted">Only for the studio’s very first device. It starts with the default prices and contracts.</p>
               </button>
             </div>
             <Button variant="link" onClick={() => setStep('restore')}>
@@ -88,6 +91,9 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
         {step === 'business' ? (
           <div className="card pad-lg stack">
             <h2>About you</h2>
+            <Callout tone="warn" title="Only for the studio’s very first device">
+              Already using JoshWorks Studio on another device, yours or the team’s? Go back and choose <b>Sign in</b>. A new studio here starts empty, with the default prices and contracts, and doesn’t get your work.
+            </Callout>
             <div className="form-grid">
               <Field label="Business name" htmlFor="sw-biz">
                 <TextInput id="sw-biz" value={businessName} onChange={(e) => setBusinessName(e.target.value)} />
@@ -153,6 +159,35 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
               </Button>
             </form>
             <Callout tone="info">No link yet? Ask the owner: it’s on the Team page under “Copy sign-in link”. After you sign in once, this device remembers you.</Callout>
+            <details className="disclosure">
+              <summary className="small strong">The owner, without the link? Use your Firebase project instead</summary>
+              <form
+                className="stack tight"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  try {
+                    window.location.hash = signInRoute({ firebase: parseFirebaseConfig(configText), ws: slugify(teamName) });
+                  } catch (err) {
+                    setConfigError(err instanceof Error ? err.message : 'That config can’t be read.');
+                  }
+                }}
+              >
+                <p className="small muted">
+                  In <a href="https://console.firebase.google.com" target="_blank" rel="noreferrer">console.firebase.google.com</a>, open the studio’s project → <b>Project settings → Your apps</b>, and copy the <span className="mono">firebaseConfig</span> block. Then sign in with the owner email and password. If the team name is different, Studio finds your studio by itself.
+                </p>
+                <Field label="Paste the firebaseConfig" htmlFor="sw-config" error={configError || undefined}>
+                  <TextArea id="sw-config" rows={5} className="mono" value={configText} onChange={(e) => { setConfigText(e.target.value); setConfigError(''); }} />
+                </Field>
+                <Field label="Team name in the database" htmlFor="sw-ws" hint="The same as on your other devices (Settings → Cloud sync).">
+                  <TextInput id="sw-ws" value={teamName} onChange={(e) => setTeamName(e.target.value)} />
+                </Field>
+                <div>
+                  <Button type="submit" disabled={!configText.trim()}>
+                    Continue to Sign in
+                  </Button>
+                </div>
+              </form>
+            </details>
             <div>
               <Button onClick={() => setStep('welcome')}>
                 <ArrowLeft size={16} /> Back

@@ -16,7 +16,7 @@ export async function freshSetup(page: Page, opts: { importPlanner?: boolean } =
     await Promise.all(dbs.map((d) => new Promise((r) => { const q = indexedDB.deleteDatabase(d.name as string); q.onsuccess = q.onerror = q.onblocked = () => r(null); })));
   });
   await page.goto('/');
-  await page.getByRole('button', { name: /Set it up/ }).click();
+  await page.getByRole('button', { name: /Start a new studio/ }).click();
   await page.getByLabel('Your name').fill('Joshua');
   await page.getByRole('button', { name: /Continue/ }).click();
   await page.getByRole('heading', { name: 'Bring in your content planner' }).waitFor();

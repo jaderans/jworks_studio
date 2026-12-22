@@ -227,3 +227,13 @@
 @media (hover: hover) { .swatch:hover { box-shadow: 0 0 0 2px var(--line-strong); } }
 .swatch[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--ink); }
 .swatch-input { width: 36px; height: 28px; padding: 0 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; }
+
+/* Email campaigns: the sending tool's numbers, six across on wide screens. */
+.email-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.email-stat { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.email-stat b { font-family: var(--f-display); font-size: 1.35rem; line-height: 1.1; }
+.email-stat.good b { color: var(--good); }
+.email-stat.bad b { color: var(--bad); }
+.email-body, .email-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 0.92rem; margin: 8px 0; color: var(--ink-2); }
+.email-preview { display: grid; gap: 4px; background: var(--sunk); }
+.tight-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; }

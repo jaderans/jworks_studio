@@ -116,6 +116,9 @@ export function teamSignInLink(cfg: CloudConfig, email?: string): string {
   return `${base}#/login?i=${b64urlEncode(JSON.stringify({ c: cfg } satisfies InvitePayload))}${e ? `&${e}` : ''}`;
 }
 
+/** The Sign in screen for a cloud typed in on this device (the owner's firebaseConfig and team name). */
+export const signInRoute = (cfg: CloudConfig) => `/login?i=${b64urlEncode(JSON.stringify({ c: cfg } satisfies InvitePayload))}`;
+
 /** A pasted sign-in or invite link → the part after "#", to open it in this app. */
 export function linkRoute(pasted: string): string | null {
   const m = /#(\/(?:login|join)\?i=[A-Za-z0-9_-]+(?:&[^#\s]*)?)/.exec(pasted.trim());

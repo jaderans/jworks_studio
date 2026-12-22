@@ -9,8 +9,8 @@ test('sticker printing in Studio: a customer’s own size by count, quote to shi
   page.on('pageerror', (e) => errors.push(e.message));
   await freshSetup(page);
 
-  await page.getByRole('link', { name: 'Sticker printing' }).first().click();
-  await expect(page.getByRole('heading', { name: 'Sticker printing', level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: 'Printing', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'Printing', level: 1 })).toBeVisible();
   await page.getByRole('button', { name: 'New service order' }).click();
   const d = page.getByRole('dialog', { name: 'New service order' });
   await d.getByLabel('Name', { exact: true }).fill('Mira Bakeshop');
@@ -96,7 +96,7 @@ test('sticker printing in Studio: a customer’s own size by count, quote to shi
 
   // The rate card: the cut area and the November illustration prices.
   await page.goto('/#/printing');
-  await page.getByRole('button', { name: 'Rate card' }).click();
+  await page.getByRole('button', { name: 'Sticker rates' }).click();
   const rc = page.getByRole('dialog', { name: 'Sticker printing rate card' });
   await expect(rc.getByLabel('Cut area width')).toHaveValue('7.2');
   await expect(rc.getByLabel('Cut area height')).toHaveValue('10.62');

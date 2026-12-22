@@ -9,9 +9,10 @@ import { setSyncStatus } from './useSync';
 export async function startSync(): Promise<void> {
   const cfg = await getLocal<unknown>('cloudConfig', null);
   if (!cfg) {
-    setSyncStatus({ enabled: false, state: 'idle', message: 'Cloud sync is not set up.' });
+    setSyncStatus({ enabled: false, state: 'idle', message: 'Cloud sync is not set up.', known: true });
     return;
   }
+  setSyncStatus({ enabled: true, state: 'syncing', message: 'Connecting to the team…', known: true });
   const { startCloudSync } = await import('./cloud');
   await startCloudSync();
 }

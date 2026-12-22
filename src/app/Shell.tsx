@@ -9,7 +9,7 @@ import lockupLight from '../assets/brand/lockup-on-light.png';
 import lockupDark from '../assets/brand/lockup-on-dark.png';
 import { useApp, type Permission } from './AppContext';
 import { applyUpdate, usePwaUpdateReady } from './usePwa';
-import { useAudit, useClients, useMembers, usePendingCount, usePosts, useSettingRows } from '../hooks/data';
+import { useAudit, useClients, useLocal, useMembers, usePendingCount, usePosts, useSettingRows } from '../hooks/data';
 import { settingValue } from '../db/settings';
 import { setLocal } from '../db/local';
 import { Dialog } from '../components/Dialog';
@@ -62,7 +62,7 @@ export const SECTIONS: Section[] = [
       { to: '/jobs/workload', label: 'Workload' },
     ],
   },
-  { id: 'printing', label: 'Sticker printing', short: 'Printing', icon: Printer, perm: 'money', to: '/printing', match: ['/printing'] },
+  { id: 'printing', label: 'Printing', short: 'Printing', icon: Printer, perm: 'money', to: '/printing', match: ['/printing'] },
   { id: 'clients', label: 'Clients', icon: Contact, perm: 'clients', to: '/clients', match: ['/clients'] },
   {
     id: 'money',
@@ -314,6 +314,7 @@ export function Shell() {
       </header>
 
       <main className="main" id="main">
+        <NotConnected />
         {tabs.length > 1 ? (
           <nav className="section-tabs" aria-label={`${current?.label ?? ''} pages`}>
             <div className="section-tabs-inner">
@@ -650,6 +651,32 @@ function RestoreOwner({ onDone }: { onDone: () => void }) {
           </Button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/**
+ * A device that isn't connected to the team's cloud only has what was made on it. Say so (once per
+ * device until dismissed), so nobody takes its default prices and contracts for the studio's.
+ */
+function NotConnected() {
+  const sync = useSyncStatus();
+  const dismissed = useLocal<boolean>('soloOk', false);
+  const location = useLocation();
+  if (!sync.known || sync.enabled || dismissed !== false || location.pathname === '/settings') return null;
+  return (
+    <div className="page" style={{ paddingBottom: 0 }}>
+      <Callout tone="warn" title="This device isn’t connected to the team">
+        It only has what was made on it, so it may show the default prices and contracts, not the studio’s. Sign in to the team to get everyone’s work.
+        <div className="row wrap" style={{ marginTop: 8 }}>
+          <Link to="/settings#s-sync" className="btn primary sm">
+            Sign in to the team
+          </Link>
+          <Button size="sm" variant="ghost" onClick={() => void setLocal('soloOk', true)}>
+            This device works alone
+          </Button>
+        </div>
+      </Callout>
     </div>
   );
 }

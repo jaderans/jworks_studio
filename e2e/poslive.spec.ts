@@ -81,7 +81,10 @@ test('the POS live in Studio: a Couple-of-Stickers order shows up by itself, is 
   await page.locator('#au-email').fill(EMAIL);
   await page.locator('#au-pass').fill(PASSWORD);
   await page.locator('button[type=submit]', { hasText: 'Sign in' }).click();
-  await expect(page.getByText(/Signed in as/)).toBeVisible({ timeout: 20_000 });
+  // No studio by that name yet: signing in never makes one by itself; the owner starts it here (the studio's very first device).
+  await page.getByRole('button', { name: 'Start the studio’s cloud here' }).click({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Start it here' }).click();
+  await expect(page.getByText(/Signed in as owner@jw\.test/)).toBeVisible({ timeout: 20_000 });
 
   // It's there by itself, with a count on the menu.
   await expect(page.getByRole('link', { name: /Money/ }).locator('.nav-count')).toHaveText('1', { timeout: 20_000 });

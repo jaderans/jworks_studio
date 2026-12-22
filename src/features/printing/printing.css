@@ -24,3 +24,11 @@
 .sheet-preview { flex: none; display: block; }
 @media (max-width: 420px) { .sheet-fit { flex-direction: column; align-items: flex-start; } }
 .size-wh { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: center; }
+
+/* General printing: add-ons as tick boxes, two across on wide screens. */
+.print-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 16px; }
+.print-options legend { margin-bottom: 6px; }
+.shop-product { border-color: var(--line-strong); }
+.shop-table th, .shop-table td { vertical-align: middle; }
+.shop-opt-head { gap: 2px; min-width: 150px; }
+.shop-opt-head input { font-weight: 600; }

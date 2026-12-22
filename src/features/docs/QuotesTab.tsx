@@ -22,6 +22,7 @@ import { addDays, fmtIsoDate, inPeriod, todayISO, type Period } from '../../lib/
 import { FilterBar, PeriodSelect } from '../../components/FilterBar';
 import { safeFileName } from '../../lib/files';
 import { CatalogBanner } from './CatalogBanner';
+import { AddPrintingButton } from '../printing/AddPrinting';
 import type { Proposal } from '../../db/types';
 
 const STATUS_TONE = { won: 'good', sent: 'yellow', lost: 'bad', draft: undefined } as const;
@@ -159,6 +160,8 @@ function QuoteDialog({ id, onClose }: { id: string | null; onClose: () => void }
   const business = settingValue(rows, 'business');
   const payMethods = settingValue(rows, 'payMethods');
   const money = settingValue(rows, 'money');
+  const printRates = settingValue(rows, 'printRates');
+  const printShop = settingValue(rows, 'printShop');
   const stored = proposals.find((p) => p.id === id) ?? null;
   const [p, setP] = useState<Proposal | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -226,7 +229,7 @@ function QuoteDialog({ id, onClose }: { id: string | null; onClose: () => void }
           >
             <Save size={16} /> Save
           </Button>
-          <Button disabled={!!busy} onClick={() => run('pdf', async () => deliverPdf(await buildQuotePdf(p, { business, rates, packages, payMethods, money }), `${safeFileName(`${p.number} ${p.clientName}`)}.pdf`))}>
+          <Button disabled={!!busy} onClick={() => run('pdf', async () => deliverPdf(await buildQuotePdf(p, { business, rates, packages, payMethods, money, printRates, printShop }), `${safeFileName(`${p.number} ${p.clientName}`)}.pdf`))}>
             <FileDown size={16} /> PDF
           </Button>
           <Button
@@ -237,7 +240,7 @@ function QuoteDialog({ id, onClose }: { id: string | null; onClose: () => void }
                 await sendEmail(
                   { email: client?.email ?? '', name: client?.contactName || p.clientName },
                   quoteEmail(business, { clientName: client?.contactName || p.clientName, number: p.number, total: t.invoice, validUntil: p.validUntil, items: t.lines.map((l) => ({ label: l.label, amount: l.amount })), downPct: money.downPct }),
-                  { what: `quote ${p.number}`, attachments: [{ name: `${safeFileName(`${p.number} ${p.clientName}`)}.pdf`, blob: await renderPdf(await buildQuotePdf(p, { business, rates, packages, payMethods, money })) }] },
+                  { what: `quote ${p.number}`, attachments: [{ name: `${safeFileName(`${p.number} ${p.clientName}`)}.pdf`, blob: await renderPdf(await buildQuotePdf(p, { business, rates, packages, payMethods, money, printRates, printShop })) }] },
                 );
                 setP({ ...p, status: p.status === 'draft' ? 'sent' : p.status });
                 await saveProposal({ ...p, status: p.status === 'draft' ? 'sent' : p.status });
@@ -307,7 +310,7 @@ function QuoteDialog({ id, onClose }: { id: string | null; onClose: () => void }
           </Field>
           <section className="stack tight">
             <h3>Items</h3>
-            <PriceLinesEditor items={p.items} onChange={(items) => setP({ ...p, items })} audience={audience} />
+            <PriceLinesEditor items={p.items} onChange={(items) => setP({ ...p, items })} audience={audience} extra={<AddPrintingButton onAdd={(item) => setP((cur) => (cur ? { ...cur, items: [...cur.items, item] } : cur))} />} />
           </section>
           <section className="stack tight">
             <h3>Discounts</h3>

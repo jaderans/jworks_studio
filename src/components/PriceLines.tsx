@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Check, Plus, Search, Trash2 } from 'lucide-react';
 import { Button, IconButton } from './ui';
 import { MoneyInput, NumberInput } from './form';
@@ -42,6 +42,7 @@ export function PriceLinesEditor({
   audience,
   categories,
   readOnly,
+  extra,
 }: {
   items: ProposalItem[];
   onChange: (items: ProposalItem[]) => void;
@@ -49,6 +50,8 @@ export function PriceLinesEditor({
   /** Price list sections to show first in the picker (a contract template's). */
   categories?: string[];
   readOnly?: boolean;
+  /** More "add" buttons beside the price list's (e.g. Add printing on a quote). */
+  extra?: ReactNode;
 }) {
   const [picking, setPicking] = useState(false);
   const set = (i: number, patch: Partial<ProposalItem>) => onChange(items.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -102,6 +105,7 @@ export function PriceLinesEditor({
           <Button size="sm" variant="ghost" onClick={() => onChange([...items, { packageId: null, label: 'Custom item', qty: 1, unitPrice: 0, unit: 'project', months: 1, base: !items.some((x) => x.base) }])}>
             <Plus size={16} /> Custom line
           </Button>
+          {extra}
         </div>
       )}
       <CatalogPicker

@@ -380,3 +380,32 @@ describe('catalog version 5', () => {
     expect(await loadCatalog()).toMatchObject({ added: 0, templates: 0, repriced: 0, updated: 0 });
   });
 });
+
+describe('starter records never beat the studio’s own', () => {
+  it('setup and the catalog date their defaults before any real edit, and a real edit takes a real date', async () => {
+    const { SEEDED_AT, isSeeded } = await import('../src/db/write');
+    const { isNewer } = await import('../src/services/backup');
+    await setup();
+    const logo = (await db.packages.get('cat-branding-budget-logo'))!;
+    const tpl = (await db.contractTemplates.toArray())[0];
+    const business = (await db.settings.get('business'))!;
+    const money = (await db.settings.get('money'))!;
+    for (const r of [logo, tpl, business, money]) {
+      expect(r.updatedAt).toBe(SEEDED_AT);
+      expect(r._sync).toBe(1);
+    }
+    expect((await db.snippets.toArray()).every(isSeeded)).toBe(true);
+    // The studio's own copy from another device, edited any time, wins over these defaults.
+    const theirs = { ...logo, price: toCents(2999), updatedAt: Date.UTC(2026, 9, 21), _dev: 'laptop' };
+    expect(isNewer(theirs, logo)).toBe(true);
+    expect(isNewer(logo, theirs)).toBe(false);
+    // A real edit on this device is dated now, and a later catalog bookkeeping write keeps it real.
+    await setSetting('business', { ...(await getSetting('business')), name: 'JoshWorks Iloilo' });
+    expect((await db.settings.get('business'))!.updatedAt).toBeGreaterThan(SEEDED_AT);
+    await setSetting('money', { ...(await getSetting('money')), downPct: 40 });
+    await loadCatalog();
+    const after = (await db.settings.get('money'))!;
+    expect(after.updatedAt).toBeGreaterThan(SEEDED_AT);
+    expect((after.value as { downPct: number }).downPct).toBe(40);
+  });
+});

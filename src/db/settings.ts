@@ -1,15 +1,15 @@
 import { db } from './db';
-import { save } from './write';
+import { SEEDED_AT, currentDevice, isSeeded, save } from './write';
 import { DEFAULT_CADENCE } from '../domain/calendar';
 import { DEFAULT_CHECKLIST } from '../domain/checklist';
 import { DEFAULT_RATES } from '../domain/pricing';
 import { DEFAULT_CONTRACT_SECTIONS } from '../domain/contract';
 import { DEFAULT_BIR, DEFAULT_MONEY, DEFAULT_PAY_METHODS } from '../domain/money';
 import { DEFAULT_RATE_CARD } from '../domain/rateCard';
-import { DEFAULT_PRINT_RATES } from '../domain/print';
+import { DEFAULT_PRINT_RATES, DEFAULT_PRINT_SHOP } from '../domain/print';
 import type {
   AiSettings, BirSettings, BrandVoice, BusinessSettings, CadenceSettings, ChecklistItem, ContractSection, EmailSettings, MoneySettings, PrintRates, RateCardSettings, RateSettings,
-  SecuritySettings, SettingKey, SettingRow, StudioPayMethod,
+  PrintShop, SecuritySettings, SettingKey, SettingRow, StudioPayMethod,
 } from './types';
 
 /** Settings shared by every device (they sync). */
@@ -74,6 +74,7 @@ export interface SettingValues {
   email: EmailSettings;
   rateCard: RateCardSettings;
   printRates: PrintRates;
+  printShop: PrintShop;
 }
 
 export const DEFAULTS: SettingValues = {
@@ -91,6 +92,7 @@ export const DEFAULTS: SettingValues = {
   email: DEFAULT_EMAIL,
   rateCard: DEFAULT_RATE_CARD,
   printRates: DEFAULT_PRINT_RATES,
+  printShop: DEFAULT_PRINT_SHOP,
 };
 
 function merge<K extends SettingKey>(key: K, value: unknown): SettingValues[K] {
@@ -105,8 +107,17 @@ export async function getSetting<K extends SettingKey>(key: K): Promise<SettingV
   return merge(key, !row || row.deleted === 1 ? undefined : row.value);
 }
 
-export async function setSetting<K extends SettingKey>(key: K, value: SettingValues[K]): Promise<void> {
+/**
+ * Save a setting. `seed`: a starter value (first setup, the catalog's bookkeeping) that must never
+ * replace the studio's own copy on another device, so it keeps the starter date (SEEDED_AT) while
+ * nobody has changed the setting for real.
+ */
+export async function setSetting<K extends SettingKey>(key: K, value: SettingValues[K], opts: { seed?: boolean } = {}): Promise<void> {
   const existing = await db.settings.get(key);
+  if (opts.seed && (!existing || isSeeded(existing))) {
+    await db.settings.put({ ...existing, id: key, value, deleted: 0, createdAt: SEEDED_AT, updatedAt: SEEDED_AT, _sync: 1, _dev: currentDevice() });
+    return;
+  }
   const row: SettingRow = existing ? { ...existing, value, deleted: 0 } : { id: key, value, createdAt: Date.now(), updatedAt: Date.now() };
   await save(db.settings, row);
 }

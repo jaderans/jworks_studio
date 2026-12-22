@@ -221,6 +221,22 @@ export function quoteEmail(b: BusinessSettings, o: { clientName: string; number:
   });
 }
 
+/** The printing price list (stickers and general printing), sent to someone who asked how much. */
+export function printPriceListEmail(b: BusinessSettings, o: { name: string; stickers: boolean; general: boolean; from: { label: string; price: number }[] }): EmailContent {
+  const studio = b.name || 'JoshWorks';
+  const what = o.stickers && o.general ? 'stickers and printing' : o.stickers ? 'sticker printing' : 'printing';
+  return build(b, `${studio} ${what} price list`, {
+    preheader: `Our current prices for ${what}, attached as a PDF.`,
+    heading: 'Our printing price list',
+    paragraphs: [
+      `Hi ${esc(o.name || 'there')}, thank you for asking. Attached is our current price list for ${what}.`,
+      'Send us your files (or your idea), the size and how many you need, and we’ll reply with an exact quote and a proof.',
+    ],
+    rows: o.from.slice(0, 8).map((x) => [x.label, `from ${peso(x.price)}`] as [string, string]),
+    note: 'Pick up in Iloilo City or by courier. Reply to this email anytime; we usually answer within a business day.',
+  });
+}
+
 /** The studio profile & rate card, sent to a client or agency that asked for "all your rates". */
 export function rateCardEmail(b: BusinessSettings, o: { name: string; company: string; validUntil: string; portfolioUrl?: string; confidential: boolean }): EmailContent {
   const studio = b.name || 'JoshWorks';

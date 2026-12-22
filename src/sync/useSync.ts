@@ -24,6 +24,10 @@ export interface SyncStatus {
   refused: number;
   /** Which kinds of records were refused, e.g. "jobs (20)". */
   refusedTables: string[];
+  /** Signed in, but there's no studio under this device's team name (and it wasn't told to start one). */
+  missingWs?: string | null;
+  /** This device has checked whether it is connected to a team (until then, `enabled` is only a guess). */
+  known?: boolean;
 }
 
 let status: SyncStatus = {

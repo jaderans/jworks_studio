@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Ban, Briefcase, FileDown, Pencil, Plus, Printer, RotateCcw, Settings2, Trash2, UserRound, X } from 'lucide-react';
+import { Ban, Briefcase, FileDown, Pencil, Plus, Printer, RotateCcw, Settings2, Tags, Trash2, UserRound, X } from 'lucide-react';
 import { useApp } from '../../app/AppContext';
 import { settingValue } from '../../db/settings';
 import { useClients, useJobMoney, useJobs, useMembers, usePayments, useSettingRows } from '../../hooks/data';
@@ -9,16 +9,17 @@ import { Badge, Button, Callout, EmptyState, IconButton, Loading, PageHeader, Se
 import { Field, MoneyInput, NumberInput, SearchInput, Select, TextArea, TextInput } from '../../components/form';
 import { PaymentDialog, type PaymentPreset } from '../money/PaymentDialog';
 import {
-  DEFAULT_PRINT_RATES, PACK_SIZE_LABEL, PRINT_STAGE_LABEL, blankDelivery, customLine, illustrationLine, illustrationPrice, lineTotal, packLine, peelLine, perSheet, printStage, printTotals,
-  printWarnings, sheetsLine, sizeName, type PrintStage,
+  DEFAULT_PRINT_RATES, PRINT_STAGE_LABEL, blankDelivery, leadDaysFor, lineTotal, perSheet, printKind, printStage, printTotals, printWarnings, shopFrom, sizeName, type PrintStage,
 } from '../../domain/print';
 import { approvePrint, markProofSent, readDevicePosRates, savePrintOrder, savePrintRates, setPrintStage } from '../../services/print';
 import { checkCouponForJob } from '../../services/posCoupons';
-import { StickerSizeFields, blankSizePick, pickedSize, type SizePick } from './StickerSize';
+import { PrintLineBuilder } from './LineBuilder';
+import { PrintShopDialog } from './PrintShopDialog';
+import { PriceListDialog } from './PriceListDialog';
 import { peso, sum, type Cents } from '../../lib/money';
 import { fmtDateTime, fmtIsoDate, todayISO } from '../../lib/time';
 import { safeFileName } from '../../lib/files';
-import type { CutArea, IllustrationTier, JobMoney, JobView, PackSize, Payment, PrintDelivery, PrintJob, PrintLine, PrintRates } from '../../db/types';
+import type { CutArea, IllustrationTier, JobMoney, JobView, PackSize, Payment, PrintDelivery, PrintJob, PrintLine, PrintRates, PrintShop } from '../../db/types';
 import './printing.css';
 
 /** One print order on the page: its job, the order, where it is and what's paid. */
@@ -42,7 +43,7 @@ const COLUMNS: { stage: Exclude<PrintStage, 'done' | 'cancelled'>; hint: string 
 
 const digits = (s: string) => s.replace(/\D+/g, '');
 
-/** Money → Sticker printing: orders that don't come from a booth event, from quote to pickup or courier. */
+/** Money → Printing: stickers and general printing (business cards, menu boards…) ordered outside a booth event, from quote to pickup or courier. */
 export default function PrintingPage() {
   const app = useApp();
   const jobs = useJobs();
@@ -51,11 +52,14 @@ export default function PrintingPage() {
   const members = useMembers();
   const rows = useSettingRows();
   const rates = settingValue(rows, 'printRates');
+  const shop = shopFrom(settingValue(rows, 'printShop'));
   const business = settingValue(rows, 'business');
   const payMethods = settingValue(rows, 'payMethods');
   const [editing, setEditing] = useState<Order | 'new' | null>(null);
   const [paying, setPaying] = useState<PaymentPreset | null>(null);
   const [ratesOpen, setRatesOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [params, setParams] = useSearchParams();
   // Deep links: /printing?new=1, /printing?order=<job id> (from the job's Money tab).
@@ -142,20 +146,26 @@ export default function PrintingPage() {
     const { buildPrintQuotePdf } = await import('../../reports/studioDocs');
     const { deliverPdf } = await import('../../reports/pdf');
     await deliverPdf(
-      await buildPrintQuotePdf(o.print, o.money.discountAmount, { business, payMethods, rates, number: o.job.number, clientName: o.job.clientName, date: o.job.startDate || todayISO(), dueDate: o.job.dueDate, paid: o.paid }),
-      `${o.job.number} - ${safeFileName(o.job.clientName || 'customer')} - sticker printing.pdf`,
+      await buildPrintQuotePdf(o.print, o.money.discountAmount, { business, payMethods, rates, shop, number: o.job.number, clientName: o.job.clientName, date: o.job.startDate || todayISO(), dueDate: o.job.dueDate, paid: o.paid }),
+      `${o.job.number} - ${safeFileName(o.job.clientName || 'customer')} - ${printKind(o.print.lines).toLowerCase()}.pdf`,
     );
   };
 
   return (
     <div className="page wide">
       <PageHeader
-        title="Sticker printing"
-        subtitle={`For customers who order outside a booth event: quote and proof, ${rates.downPct}% down, make it, then pickup or courier. Each order is a Sticker Printing job, so payments, the printer's and illustrator's shares, and payouts are all here in Studio.`}
+        title="Printing"
+        subtitle={`Stickers, and printing in general: business cards, menu boards, QR standees, name tags and prints, for customers who order outside a booth event. Quote and proof, ${rates.downPct}% down, make it, then pickup or courier. Each order is a job, so payments, the printer's and illustrator's shares, and payouts are all here in Studio.`}
         actions={
           <>
+            <Button onClick={() => setListOpen(true)}>
+              <FileDown size={18} /> Price list
+            </Button>
             <Button onClick={() => setRatesOpen(true)}>
-              <Settings2 size={18} /> Rate card
+              <Settings2 size={18} /> Sticker rates
+            </Button>
+            <Button onClick={() => setShopOpen(true)}>
+              <Tags size={18} /> Printing prices
             </Button>
             <Button variant="primary" onClick={() => setEditing('new')}>
               <Plus size={18} /> New service order
@@ -171,8 +181,8 @@ export default function PrintingPage() {
       </div>
 
       {orders.length === 0 ? (
-        <EmptyState icon={<Printer size={44} />} title="No sticker printing orders yet">
-          When someone messages for stickers, labels or peel-off packs, price it here from the rate card and send them the quote.
+        <EmptyState icon={<Printer size={44} />} title="No printing orders yet">
+          When someone messages for stickers, labels, business cards, a menu board or a QR standee, price it here from the price lists and send them the quote.
         </EmptyState>
       ) : (
         <div className="print-board">
@@ -237,9 +247,11 @@ export default function PrintingPage() {
         </details>
       ) : null}
 
-      {editing ? <PrintOrderDialog order={editing} rates={rates} onClose={() => setEditing(null)} /> : null}
+      {editing ? <PrintOrderDialog order={editing} rates={rates} shop={shop} onClose={() => setEditing(null)} /> : null}
       <PaymentDialog open={!!paying} preset={paying ?? undefined} onClose={() => setPaying(null)} />
       {ratesOpen ? <RateCardDialog rates={rates} canSave={app.role === 'owner'} onClose={() => setRatesOpen(false)} /> : null}
+      {shopOpen ? <PrintShopDialog shop={shop} canSave={app.role === 'owner'} onClose={() => setShopOpen(false)} /> : null}
+      {listOpen ? <PriceListDialog rates={rates} shop={shop} onClose={() => setListOpen(false)} /> : null}
     </div>
   );
 }
@@ -260,7 +272,7 @@ function PrintCard(p: {
   const { job, print, stage } = p.order;
   const late = !!job.dueDate && stage !== 'ready' && job.dueDate < todayISO();
   return (
-    <article className="print-card" aria-label={`Sticker printing ${job.number}`}>
+    <article className="print-card" aria-label={`${printKind(print.lines)} ${job.number}`}>
       <div className="row between top">
         <div>
           <div className="print-no">{job.number}</div>
@@ -354,9 +366,7 @@ function PrintCard(p: {
   );
 }
 
-type LineKind = PrintLine['kind'];
-
-function PrintOrderDialog({ order, rates, onClose }: { order: Order | 'new'; rates: PrintRates; onClose: () => void }) {
+function PrintOrderDialog({ order, rates, shop, onClose }: { order: Order | 'new'; rates: PrintRates; shop: PrintShop; onClose: () => void }) {
   const app = useApp();
   const members = useMembers();
   const clients = useClients();
@@ -380,45 +390,14 @@ function PrintOrderDialog({ order, rates, onClose }: { order: Order | 'new'; rat
   const [couponTyped, setCouponTyped] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  // The line being built
-  const [kind, setKind] = useState<LineKind>('sheets');
-  const [material, setMaterial] = useState(rates.materials[1]?.key ?? rates.materials[0]?.key ?? '');
-  const [cut, setCut] = useState('kiss');
-  const [sizePick, setSizePick] = useState<SizePick>(blankSizePick());
-  const [sheets, setSheets] = useState<number | null>(rates.minSheets);
-  const [peelSize, setPeelSize] = useState(rates.peelSizes[0]?.key ?? '');
-  const [peelCount, setPeelCount] = useState<number | null>(20);
-  const [pack, setPack] = useState(rates.packs[0]?.key ?? '');
-  const [packSize, setPackSize] = useState<PackSize>('small');
-  const [packs, setPacks] = useState<number | null>(rates.minPacks);
-  const [customLabel, setCustomLabel] = useState('');
-  const [customQty, setCustomQty] = useState<number | null>(1);
-  const [customPrice, setCustomPrice] = useState<Cents | null>(null);
-  const [tier, setTier] = useState(rates.illustration.tiers[0]?.key ?? '');
-  const [designs, setDesigns] = useState<number | null>(1);
-  const [artPrice, setArtPrice] = useState<Cents | null>(null);
 
   const closed = !!o && (o.stage === 'done' || o.stage === 'cancelled');
   const draft = { lines, delivery, printerPct: printerPct ?? 0, illustratorPct: illustratorPct ?? 0, downPct: o?.print.downPct ?? rates.downPct };
   const subtotal = sum(lines.map(lineTotal));
   // A coupon is worth no more than the work it comes off.
   const t = printTotals(draft, Math.min(coupon?.discount ?? 0, subtotal));
-  const warnings = printWarnings({ lines }, rates);
-  const size = pickedSize(rates, sizePick);
-  const preview: PrintLine | null =
-    kind === 'sheets' && (sizePick.by === 'stickers' && size ? (sizePick.stickers ?? 0) > 0 : !!sheets)
-      ? sheetsLine(rates, material, cut, sheets ?? 0, size ?? undefined, sizePick.by === 'stickers' ? (sizePick.stickers ?? 0) : undefined)
-      : kind === 'peel' && peelCount
-        ? peelLine(rates, material, peelSize, peelCount)
-        : kind === 'pack' && packs
-          ? packLine(rates, pack, packSize, packs)
-          : kind === 'custom' && customLabel.trim() && customQty && customPrice !== null
-            ? customLine(customLabel.trim(), customQty, customPrice)
-            : kind === 'illustration' && designs
-              ? illustrationLine(rates, tier, designs, artPrice ?? undefined)
-              : null;
-  const artTier = rates.illustration.tiers.find((x) => x.key === tier);
-  const artRate = artTier && designs ? illustrationPrice(artTier, designs) : null;
+  const warnings = printWarnings({ lines }, rates, shop);
+  const lead = leadDaysFor(lines, rates, shop);
   const hasArt = lines.some((l) => l.kind === 'illustration') || !!illustratorId;
   const client = clientId ? (clients ?? []).find((c) => c.id === clientId) : null;
   const active = (members ?? []).filter((m) => m.active === 1);
@@ -457,7 +436,7 @@ function PrintOrderDialog({ order, rates, onClose }: { order: Order | 'new'; rat
         notes,
         coupon: c ? { ...c, discount: Math.min(c.discount, subtotal) } : null,
       });
-      app.toast(res.created ? `Order ${res.number} saved as a Sticker Printing job` : 'Saved', { tone: 'good' });
+      app.toast(res.created ? `Order ${res.number} saved as a ${printKind(lines)} job` : 'Saved', { tone: 'good' });
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t save it');
@@ -465,23 +444,6 @@ function PrintOrderDialog({ order, rates, onClose }: { order: Order | 'new'; rat
       setBusy(false);
     }
   };
-
-  const groups = ['Standard', 'Premium', 'Paper'] as const;
-  const materialSelect = (
-    <Select id="pr-material" value={material} onChange={(e) => setMaterial(e.target.value)}>
-      {groups.map((g) => (
-        <optgroup key={g} label={g}>
-          {rates.materials
-            .filter((m) => m.group === g)
-            .map((m) => (
-              <option key={m.key} value={m.key}>
-                {m.name} · {peso(m.price)}/sheet
-              </option>
-            ))}
-        </optgroup>
-      ))}
-    </Select>
-  );
 
   return (
     <Dialog
@@ -554,142 +516,14 @@ function PrintOrderDialog({ order, rates, onClose }: { order: Order | 'new'; rat
             ))}
           </div>
         ) : (
-          <p className="muted small">Nothing yet. Add sticker sheets, peel-off sheets, packaging or illustration below.</p>
+          <p className="muted small">Nothing yet. Add sticker sheets, peel-off sheets, packaging, illustration or general printing (business cards, menu boards, QR standees…) below.</p>
         )}
         {closed ? (
           <p className="muted small">A closed order keeps what was made and its price; the rest can still be fixed.</p>
         ) : (
           <>
-            <div className="card soft stack tight">
-              <Segmented
-                label="Add"
-                value={kind}
-                onChange={setKind}
-                options={[
-                  { value: 'sheets', label: 'Sticker sheets' },
-                  { value: 'peel', label: 'Peel-off sheets' },
-                  { value: 'pack', label: 'Packaging' },
-                  { value: 'illustration', label: 'Illustration' },
-                  { value: 'custom', label: 'Other' },
-                ]}
-              />
-              <div className="form-grid">
-                {kind === 'sheets' ? (
-                  <>
-                    <Field label="Material" htmlFor="pr-material">
-                      {materialSelect}
-                    </Field>
-                    <Field label="Cut" htmlFor="pr-cut">
-                      <Select id="pr-cut" value={cut} onChange={(e) => setCut(e.target.value)}>
-                        {rates.cuts
-                          .filter((c) => c.key !== 'peel')
-                          .map((c) => (
-                            <option key={c.key} value={c.key}>
-                              {c.name}
-                              {c.price ? ` +${peso(c.price)}/sheet` : ' (included)'}
-                            </option>
-                          ))}
-                      </Select>
-                    </Field>
-                    <StickerSizeFields rates={rates} pick={sizePick} onPick={setSizePick} sheets={sheets} onSheets={setSheets} idPrefix="pr" />
-                  </>
-                ) : kind === 'peel' ? (
-                  <>
-                    <Field label="Material" htmlFor="pr-material">
-                      {materialSelect}
-                    </Field>
-                    <Field label="Peel-off sheet size" htmlFor="pr-peel">
-                      <Select id="pr-peel" value={peelSize} onChange={(e) => setPeelSize(e.target.value)}>
-                        {rates.peelSizes.map((s) => (
-                          <option key={s.key} value={s.key}>
-                            {s.name} · {s.perA4} per A4
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                    <Field label="Peel-off sheets" htmlFor="pr-peel-count">
-                      <NumberInput id="pr-peel-count" decimals={false} min={1} value={peelCount} onChange={setPeelCount} />
-                    </Field>
-                  </>
-                ) : kind === 'pack' ? (
-                  <>
-                    <Field label="Packaging" htmlFor="pr-pack" className="span-2">
-                      <Select id="pr-pack" value={pack} onChange={(e) => setPack(e.target.value)}>
-                        {rates.packs.map((x) => (
-                          <option key={x.key} value={x.key}>
-                            {x.name}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                    <Field label="Size" htmlFor="pr-pack-size">
-                      <Select id="pr-pack-size" value={packSize} onChange={(e) => setPackSize(e.target.value as PackSize)}>
-                        {(['small', 'medium', 'large'] as const).map((s) => (
-                          <option key={s} value={s}>
-                            {PACK_SIZE_LABEL[s]}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                    <Field label="Packs" htmlFor="pr-packs" hint={`At least ${rates.minPacks} per design.`}>
-                      <NumberInput id="pr-packs" decimals={false} min={1} value={packs} onChange={setPacks} />
-                    </Field>
-                  </>
-                ) : kind === 'illustration' ? (
-                  <>
-                    <Field label="Tier" htmlFor="pr-tier" hint={artTier?.note} className="span-2">
-                      <Select id="pr-tier" value={tier} onChange={(e) => setTier(e.target.value)}>
-                        {rates.illustration.tiers.map((x) => (
-                          <option key={x.key} value={x.key}>
-                            {x.name} · {peso(x.price)} a design
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                    <Field label="Designs" htmlFor="pr-designs" hint={artTier?.sets.length ? `Sets of ${artTier.sets.map((x) => x.designs).join(', ')} cost less.` : undefined}>
-                      <NumberInput id="pr-designs" decimals={false} min={1} value={designs} onChange={setDesigns} />
-                    </Field>
-                    <Field
-                      label="Price"
-                      htmlFor="pr-art-price"
-                      hint={artRate ? `Rate card: ${peso(artRate.total)}${artRate.saved ? `, a set saving ${peso(artRate.saved)}` : ''}. Type another price for this order.` : undefined}
-                    >
-                      <MoneyInput id="pr-art-price" value={artPrice ?? artRate?.total ?? null} onChange={setArtPrice} />
-                    </Field>
-                  </>
-                ) : (
-                  <>
-                    <Field label="What it is" htmlFor="pr-custom" className="span-2">
-                      <TextInput id="pr-custom" value={customLabel} onChange={(e) => setCustomLabel(e.target.value)} placeholder="e.g. Label layout and design, rush fee" />
-                    </Field>
-                    <Field label="How many" htmlFor="pr-custom-qty">
-                      <NumberInput id="pr-custom-qty" decimals={false} min={1} value={customQty} onChange={setCustomQty} />
-                    </Field>
-                    <Field label="Price each" htmlFor="pr-custom-price">
-                      <MoneyInput id="pr-custom-price" value={customPrice} onChange={setCustomPrice} />
-                    </Field>
-                  </>
-                )}
-              </div>
-              <div className="row between wrap">
-                <span className="muted small">{preview ? `${preview.label}: ${preview.qty} × ${peso(preview.unitPrice, { decimals: 2 })} = ${peso(lineTotal(preview))}` : 'Fill in the line to add it.'}</span>
-                <Button
-                  size="sm"
-                  disabled={!preview}
-                  onClick={() => {
-                    if (!preview) return;
-                    setLines([...lines, preview]);
-                    if (kind === 'custom') {
-                      setCustomLabel('');
-                      setCustomPrice(null);
-                    }
-                    if (kind === 'illustration') setArtPrice(null);
-                  }}
-                >
-                  <Plus size={15} /> Add to the order
-                </Button>
-              </div>
-            </div>
+            <PrintLineBuilder rates={rates} shop={shop} onAdd={(l) => setLines([...lines, l])} />
+            {lines.length ? <p className="muted tiny">Ready in {lead.min}–{lead.max} working days after the proof is approved.</p> : null}
             {warnings.length ? (
               <Callout tone="warn">
                 {warnings.map((w) => (

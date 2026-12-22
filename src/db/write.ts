@@ -28,6 +28,23 @@ export function build<T extends Syncable>(fields: NewRecord<T>): T {
   return { ...(fields as object), id: fields.id ?? uid(), createdAt: now, updatedAt: now, deleted: 0, _sync: 1, _dev: writerDevice } as T;
 }
 
+/**
+ * When starter records say they were made: the shipped price list, contract
+ * templates and caption blocks, and the settings a first setup writes. It is
+ * before JoshWorks Studio's first install, so any real edit, on any device, is
+ * newer: a phone set up later can never replace the studio's own prices,
+ * templates or settings with the defaults.
+ */
+export const SEEDED_AT = Date.UTC(2026, 8, 1);
+
+/** A starter record (see SEEDED_AT): it uploads where the cloud has none, and loses to any real copy. */
+export function seeded<T extends Syncable>(fields: NewRecord<T>): T {
+  return { ...build<T>(fields), createdAt: SEEDED_AT, updatedAt: SEEDED_AT };
+}
+
+/** A starter record nobody has changed since (setup or the catalog made it). */
+export const isSeeded = (r: Pick<Syncable, 'createdAt' | 'updatedAt'>) => (r.updatedAt ?? 0) <= SEEDED_AT;
+
 export async function save<T extends Syncable>(table: Table<T, string>, rec: T): Promise<T> {
   const out = { ...rec, updatedAt: Math.max(Date.now(), (rec.updatedAt ?? 0) + 1), _sync: 1 as const, _dev: writerDevice };
   if (!out.createdAt) out.createdAt = out.updatedAt;

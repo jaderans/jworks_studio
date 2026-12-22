@@ -137,6 +137,43 @@ export interface Campaign extends Syncable {
   notes: string;
   /** Its color on the calendar (hex); a palette color when not set. */
   color?: string;
+  /** An email campaign (sent from Mailmeteor, a Gmail mail merge…): the email, the list and its results. */
+  email?: EmailCampaign;
+}
+
+/** What the sending tool reports for an email campaign (Mailmeteor's campaign page). */
+export interface EmailResults {
+  sent: number;
+  opens: number;
+  clicks: number;
+  replies: number;
+  unsubscribes: number;
+  failures: number;
+}
+
+/** An email campaign: the email itself, the list it went to, how it was sent, and the results. */
+export interface EmailCampaign {
+  subject: string;
+  body: string;
+  /** The list column the merge tag uses, e.g. Organizations for {{ Organizations }}. */
+  mergeField: string;
+  /** The recipient list, e.g. the Google Sheet's name, and a link to it. */
+  listName: string;
+  listUrl: string;
+  recipients: number;
+  /** Mailmeteor, Gmail mail merge, YAMM… */
+  tool: string;
+  /** Seconds between emails (throttling), when the tool spaces them out. */
+  throttleSec: number | null;
+  tracking: boolean;
+  unsubscribe: boolean;
+  /** What went with it, e.g. the printing price list PDF. */
+  attachment: string;
+  results: EmailResults;
+  /** When the results were last copied in. */
+  resultsAt: number | null;
+  /** The ready-made email it started from. */
+  templateId?: string;
 }
 
 export interface FunnelStageDef {
@@ -341,6 +378,8 @@ export interface ProposalItem {
   unit: Package['unit'];
   /** Months for monthly items. */
   months: number;
+  /** Printing (stickers or general), priced from the printing rate cards: the quote's terms then cover printing. */
+  printing?: boolean;
   /** A package line: percentage add-ons (rush, revisions, source files…) are worked out on these lines. */
   base?: boolean;
 }
@@ -637,8 +676,40 @@ export interface PrintRates {
   printerPct: number;
   illustration: { tiers: IllustrationTier[]; artistPct: number };
 }
+/** One size of a general printing product, and its price for one piece. */
+export interface PrintProductSize {
+  key: string;
+  name: string;
+  price: Cents;
+}
+/** An option on a general printing product (laminated, both sides, sintra board + stand…): added to each piece, by size. */
+export interface PrintProductOption {
+  key: string;
+  name: string;
+  /** Size key → the price added to each piece. A size without a price doesn't offer it. */
+  prices: Record<string, Cents | null>;
+}
+/** A general printing product: business cards, menu boards, QR standees, prints… */
+export interface PrintProduct {
+  key: string;
+  name: string;
+  /** What it is and what's included, for the order form and the price list. */
+  note: string;
+  sizes: PrintProductSize[];
+  options: PrintProductOption[];
+  /** Fewest pieces in one order (0 = no minimum). */
+  minQty: number;
+}
+/** General printing: everything that isn't stickers (Settings key 'printShop'). Studio only; the POS doesn't sell it. */
+export interface PrintShop {
+  version?: number;
+  products: PrintProduct[];
+  /** Working days from approval. */
+  leadDays: { min: number; max: number };
+}
 export interface PrintLine {
-  kind: 'sheets' | 'peel' | 'pack' | 'custom' | 'illustration';
+  /** 'print': general printing (business cards, menu boards, prints…), from the printShop setting. */
+  kind: 'sheets' | 'peel' | 'pack' | 'custom' | 'illustration' | 'print';
   label: string;
   qty: number;
   unitPrice: Cents;
@@ -656,6 +727,10 @@ export interface PrintLine {
   packSize?: PackSize;
   tier?: string;
   designs?: number;
+  /** General printing: the product, its size and the options chosen. */
+  product?: string;
+  productSize?: string;
+  options?: string[];
 }
 export interface PrintDelivery {
   method: 'pickup' | 'courier';
@@ -973,7 +1048,7 @@ export interface EmailSettings {
 
 export type SettingKey =
   | 'business' | 'voice' | 'cadence' | 'checklist' | 'rates' | 'ai' | 'contract' | 'security'
-  | 'money' | 'bir' | 'payMethods' | 'email' | 'rateCard' | 'printRates';
+  | 'money' | 'bir' | 'payMethods' | 'email' | 'rateCard' | 'printRates' | 'printShop';
 
 /** The studio profile & rate card sent to clients and agencies (Documents → Price list → Rate card). */
 export interface RateCardSettings {

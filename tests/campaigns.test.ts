@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { CAMPAIGN_TEMPLATES, planTemplatePosts } from '../src/domain/campaignTemplates';
 import { DEFAULT_CADENCE } from '../src/domain/calendar';
 import { CAMPAIGN_COLORS, campaignColor, campaignEnd, campaignsBetween, campaignsOn, nextCampaignColor } from '../src/domain/campaignDays';
+import { EMAIL_TEMPLATES, blankEmail, emailRates, emailTips, fillMerge } from '../src/domain/emailCampaigns';
+import { DEFAULT_PRINT_RATES, DEFAULT_PRINT_SHOP } from '../src/domain/print';
+import type { BusinessSettings } from '../src/db/types';
+
+const DEFAULTS_BUSINESS: BusinessSettings = { name: '', tagline: '', registration: '', address: '', contact: '', email: '', website: '', handles: {}, paymentDetails: '' };
 
 describe('video series campaign', () => {
   const t = CAMPAIGN_TEMPLATES.find((x) => x.id === 'video-series')!;
@@ -63,5 +68,39 @@ describe('campaigns on the calendar', () => {
     expect(campaignColor({ id: 'x', color: 'red' })).toBe(campaignColor({ id: 'x' }));
     const used = [{ id: 'a', color: CAMPAIGN_COLORS[0] }, { id: 'b', color: CAMPAIGN_COLORS[1] }];
     expect(nextCampaignColor(used)).toBe(CAMPAIGN_COLORS[2]);
+  });
+});
+
+describe('email campaigns', () => {
+  // The studio's first Mailmeteor campaign, December 2026: 498 on the list, 467 sent, 2 opens, 2 replies, 31 failures.
+  const mailmeteor = blankEmail({ recipients: 498, tracking: false, unsubscribe: false, throttleSec: 300, results: { sent: 467, opens: 2, clicks: 0, replies: 2, unsubscribes: 0, failures: 31 } });
+
+  it('works out the rates like Mailmeteor: out of the emails sent, failures out of the list', () => {
+    expect(emailRates(mailmeteor)).toEqual({ opens: 0.4, clicks: 0, replies: 0.4, unsubscribes: 0, failures: 6.2, delivered: 467 });
+    expect(emailRates(blankEmail())).toMatchObject({ opens: 0, failures: 0 });
+  });
+
+  it('says what to do next: tracking off, clean the list, answer and follow up, an opt-out line', () => {
+    const tips = emailTips(mailmeteor).join('\n');
+    expect(tips).toMatch(/Tracking was off/);
+    expect(tips).toMatch(/6\.2% of the list failed \(31 of 498\)/);
+    expect(tips).toMatch(/2 replies \(0\.4%\).*follow up/);
+    expect(tips).toMatch(/no thanks/);
+    expect(emailTips(blankEmail())).toEqual([expect.stringMatching(/Copy the numbers/)]);
+  });
+
+  it('ready-made emails quote the studio’s current prices and keep the merge tag', () => {
+    const ctx = { business: { ...DEFAULTS_BUSINESS, name: 'JoshWorks', signatory: 'Joshua, Head Designer', contact: '0917 000 0000' }, rates: DEFAULT_PRINT_RATES, shop: DEFAULT_PRINT_SHOP };
+    const orgs = EMAIL_TEMPLATES.find((t) => t.id === 'stickers-orgs')!.build(ctx);
+    expect(orgs.subject).toBe('Stickers for {{ Organizations }}?');
+    expect(orgs.body).toMatch(/^Hi \{\{ Organizations \}\},/);
+    expect(orgs.body).toContain('from ₱50 per A4 sheet');
+    expect(orgs.body).toContain('I’m Joshua from JoshWorks');
+    expect(orgs.body).toMatch(/reply “no thanks”/);
+    const shops = EMAIL_TEMPLATES.find((t) => t.id === 'printing-business')!.build({ ...ctx, shop: { ...DEFAULT_PRINT_SHOP, products: DEFAULT_PRINT_SHOP.products.map((p) => (p.key === 'menu-boards' ? { ...p, sizes: p.sizes.map((z) => ({ ...z, price: z.price + 2000 })) } : p)) } });
+    expect(shops.body).toContain('Menu boards from ₱170');
+    expect(shops.body).toContain('add ₱100 to have it on sintra board with a stand');
+    expect(fillMerge(orgs.subject, 'Organizations', 'UPV Art Society')).toBe('Stickers for UPV Art Society?');
+    expect(fillMerge('Hi {{organizations}}', 'Organizations', 'X')).toBe('Hi X');
   });
 });

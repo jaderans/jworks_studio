@@ -1,6 +1,6 @@
 import { roundUpTo, sum, toCents, type Cents } from '../lib/money';
 import { addDays } from '../lib/time';
-import type { CutArea, IllustrationTier, JobStatus, PackSize, PrintDelivery, PrintJob, PrintLine, PrintRates, StickerPreset } from '../db/types';
+import type { CutArea, IllustrationTier, JobStatus, PackSize, PrintDelivery, PrintJob, PrintLine, PrintProduct, PrintRates, PrintShop, StickerPreset } from '../db/types';
 
 /**
  * The sticker printing service, the same as JoshWorks POS → Services, for
@@ -90,6 +90,156 @@ export const DEFAULT_PRINT_RATES: PrintRates = {
     ],
   },
 };
+
+// ----- general printing (Studio only) -----
+
+/** Prices for one size of each option: size key → price, from the same list of sizes. */
+const by = (sizes: string[], prices: number[]): Record<string, number> => Object.fromEntries(sizes.map((k, i) => [k, P(prices[i])]));
+
+/**
+ * General printing: what the studio prints besides stickers. Business card ₱7.50, laminated A4 print ₱70
+ * (₱20 + ₱30 photo paper + ₱20 laminate), name tag ₱3 and menu board ₱150 are the studio's own order
+ * prices (December 2026); sintra board + stand is +₱100 on an A4 board. The rest are estimates for the
+ * owner to check (Printing → Printing prices).
+ */
+export const DEFAULT_PRINT_SHOP: PrintShop = {
+  version: 1,
+  leadDays: { min: 1, max: 3 },
+  products: [
+    {
+      key: 'business-cards',
+      name: 'Business cards',
+      note: 'Full color on thick card stock, cut to size.',
+      sizes: [{ key: 'std', name: '3.5 × 2 in (standard)', price: P(7.5) }],
+      options: [
+        { key: 'both-sides', name: 'Printed both sides', prices: by(['std'], [2.5]) },
+        { key: 'laminated', name: 'Laminated, matte or glossy', prices: by(['std'], [2.5]) },
+        { key: 'rounded', name: 'Rounded corners', prices: by(['std'], [1]) },
+      ],
+      minQty: 0,
+    },
+    {
+      key: 'menu-boards',
+      name: 'Menu boards',
+      note: 'Your menu or price list printed full color and laminated, for the wall or the counter.',
+      sizes: [
+        { key: 'a4', name: 'A4 (8.3 × 11.7 in)', price: P(150) },
+        { key: 'a3', name: 'A3 (11.7 × 16.5 in)', price: P(280) },
+      ],
+      options: [{ key: 'sintra-stand', name: 'On sintra board, with a stand', prices: by(['a4', 'a3'], [100, 150]) }],
+      minQty: 0,
+    },
+    {
+      key: 'qr-standees',
+      name: 'Business QR standees',
+      note: 'Your payment, menu or follow-us QR code with your logo, printed and laminated, for the counter.',
+      sizes: [
+        { key: 'a6', name: '4 × 6 in', price: P(60) },
+        { key: 'a5', name: 'A5 (5.8 × 8.3 in)', price: P(90) },
+        { key: 'a4', name: 'A4 (8.3 × 11.7 in)', price: P(150) },
+      ],
+      options: [{ key: 'sintra-stand', name: 'On sintra board, with a stand', prices: by(['a6', 'a5', 'a4'], [100, 100, 100]) }],
+      minQty: 0,
+    },
+    {
+      key: 'name-tags',
+      name: 'Name tags and ID inserts',
+      note: 'Full color on card stock, cut to size.',
+      sizes: [
+        { key: '2x3', name: '2 × 3 in', price: P(3) },
+        { key: 'id', name: 'ID size, 2.13 × 3.37 in', price: P(5) },
+        { key: '3x4', name: '3 × 4 in', price: P(6) },
+      ],
+      options: [
+        { key: 'laminated', name: 'Laminated', prices: by(['2x3', 'id', '3x4'], [5, 6, 8]) },
+        { key: 'holder', name: 'Clear holder and lanyard', prices: by(['2x3', 'id', '3x4'], [25, 25, 30]) },
+      ],
+      minQty: 0,
+    },
+    {
+      key: 'prints',
+      name: 'Prints: documents, flyers and posters',
+      note: 'Full color on plain paper, or on photo paper or card stock.',
+      sizes: [
+        { key: 'a5', name: 'A5', price: P(10) },
+        { key: 'a4', name: 'A4', price: P(20) },
+        { key: 'a3', name: 'A3', price: P(45) },
+      ],
+      options: [
+        { key: 'photo', name: 'Photo paper or card stock', prices: by(['a5', 'a4', 'a3'], [15, 30, 60]) },
+        { key: 'laminated', name: 'Laminated', prices: by(['a5', 'a4', 'a3'], [10, 20, 40]) },
+      ],
+      minQty: 0,
+    },
+    {
+      key: 'photos',
+      name: 'Photo prints',
+      note: 'Glossy photo paper.',
+      sizes: [
+        { key: '4r', name: '4R (4 × 6 in)', price: P(15) },
+        { key: '5r', name: '5R (5 × 7 in)', price: P(25) },
+        { key: '8r', name: '8R (8 × 10 in)', price: P(45) },
+        { key: 'a4', name: 'A4', price: P(50) },
+      ],
+      options: [{ key: 'laminated', name: 'Laminated', prices: by(['4r', '5r', '8r', 'a4'], [10, 15, 20, 20]) }],
+      minQty: 0,
+    },
+    {
+      key: 'certificates',
+      name: 'Certificates',
+      note: 'Full color on specialty paper.',
+      sizes: [{ key: 'a4', name: 'A4', price: P(25) }],
+      options: [{ key: 'laminated', name: 'Laminated', prices: by(['a4'], [20]) }],
+      minQty: 0,
+    },
+  ],
+};
+
+/** A saved general printing list, with every part the Studio needs. */
+export function shopFrom(stored: unknown): PrintShop {
+  if (!stored || typeof stored !== 'object') return DEFAULT_PRINT_SHOP;
+  const s = stored as Partial<PrintShop>;
+  return {
+    ...DEFAULT_PRINT_SHOP,
+    ...s,
+    leadDays: s.leadDays ?? DEFAULT_PRINT_SHOP.leadDays,
+    products: Array.isArray(s.products) ? s.products.map((p) => ({ ...p, sizes: p.sizes ?? [], options: p.options ?? [], minQty: p.minQty ?? 0, note: p.note ?? '' })) : DEFAULT_PRINT_SHOP.products,
+  };
+}
+
+/** The options a size offers, with what each adds to one piece. */
+export function optionsFor(p: PrintProduct, sizeKey: string): { key: string; name: string; price: Cents }[] {
+  return p.options.flatMap((o) => {
+    const price = o.prices[sizeKey];
+    return typeof price === 'number' ? [{ key: o.key, name: o.name, price }] : [];
+  });
+}
+
+/** A general printing line: the size's price plus every chosen option, for each piece. */
+export function generalLine(shop: PrintShop, productKey: string, sizeKey: string, optionKeys: readonly string[], qty: number): PrintLine | null {
+  const p = shop.products.find((x) => x.key === productKey);
+  const size = p?.sizes.find((x) => x.key === sizeKey) ?? p?.sizes[0];
+  if (!p || !size) return null;
+  const chosen = optionsFor(p, size.key).filter((o) => optionKeys.includes(o.key));
+  const n = Math.max(1, Math.floor(qty));
+  return {
+    kind: 'print',
+    label: `${p.name}, ${size.name}${chosen.length ? ` · ${chosen.map((o) => o.name.charAt(0).toLowerCase() + o.name.slice(1)).join(', ')}` : ''}`,
+    qty: n,
+    unitPrice: size.price + sum(chosen.map((o) => o.price)),
+    unitCost: null,
+    a4: 0,
+    product: p.key,
+    productSize: size.key,
+    options: chosen.map((o) => o.key),
+  };
+}
+
+/** The lowest price a product starts at (its cheapest size, no options), for the price list and emails. */
+export const fromPrice = (p: PrintProduct): Cents => Math.min(...p.sizes.map((s) => s.price));
+
+/** Sticker lines (sheets, peel-off, packaging, illustration) as opposed to general printing and extras. */
+export const isStickerLine = (l: Pick<PrintLine, 'kind'>) => l.kind === 'sheets' || l.kind === 'peel' || l.kind === 'pack' || l.kind === 'illustration';
 
 export const PACK_SIZE_LABEL: Record<PackSize, string> = { small: 'Small (3.5 × 5 | 2.5 × 7 in)', medium: 'Medium (4 × 6 in)', large: 'Large (5 × 7 in)' };
 
@@ -322,11 +472,15 @@ export function printTotals(o: Pick<PrintJob, 'lines' | 'delivery' | 'printerPct
 }
 
 /** Things to tell the customer before they pay: the rate sheet's minimums. */
-export function printWarnings(o: Pick<PrintJob, 'lines'>, r: PrintRates): string[] {
+export function printWarnings(o: Pick<PrintJob, 'lines'>, r: PrintRates, shop?: PrintShop): string[] {
   const out: string[] = [];
   const a4 = sum(o.lines.map((l) => l.a4));
   if (a4 > 0 && a4 < r.minSheets) out.push(`The minimum order is ${r.minSheets} A4 sheets; this is ${a4}.`);
   for (const l of o.lines) if (l.kind === 'pack' && l.qty < r.minPacks) out.push(`Packaging needs at least ${r.minPacks} packs per design (${l.label}: ${l.qty}).`);
+  for (const l of o.lines) {
+    const p = l.kind === 'print' ? shop?.products.find((x) => x.key === l.product) : undefined;
+    if (p && p.minQty > 0 && l.qty < p.minQty) out.push(`${p.name}: at least ${p.minQty} per order (${l.qty} here).`);
+  }
   return out;
 }
 
@@ -376,5 +530,12 @@ export const STAGE_STATUS: Record<Exclude<PrintStage, 'done'>, JobStatus> = {
   cancelled: 'cancelled',
 };
 
-/** "Sticker printing: Premium Matte or Glossy, die cut…" for the job's title. */
-export const printTitle = (lines: readonly PrintLine[]) => `Sticker printing: ${lines.map((l) => l.label).join(', ')}`.slice(0, 80);
+/** "Sticker printing" when the order has stickers, else "Printing" (business cards, menu boards…). */
+export const printKind = (lines: readonly Pick<PrintLine, 'kind'>[]) => (lines.some(isStickerLine) ? 'Sticker printing' : 'Printing');
+
+/** "Sticker printing: Premium Matte or Glossy, die cut…" or "Printing: Menu boards, A4…" for the job's title. */
+export const printTitle = (lines: readonly PrintLine[]) => `${printKind(lines)}: ${lines.map((l) => l.label).join(', ')}`.slice(0, 80);
+
+/** Working days to make an order: general printing alone is quicker than stickers. */
+export const leadDaysFor = (lines: readonly Pick<PrintLine, 'kind'>[], r: Pick<PrintRates, 'leadDays'>, shop: Pick<PrintShop, 'leadDays'>) =>
+  lines.length && !lines.some(isStickerLine) ? shop.leadDays : r.leadDays;

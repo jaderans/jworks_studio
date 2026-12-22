@@ -7,9 +7,10 @@ import { getSetting, setSetting } from '../src/db/settings';
 import { runSetup } from '../src/services/setup';
 import { saveMember } from '../src/services/team';
 import { savePayment } from '../src/services/money';
-import { approvePrint, markProofSent, printBalance, savePrintOrder, setPrintStage, type PrintOrderInput } from '../src/services/print';
+import { approvePrint, markProofSent, printBalance, savePrintOrder, savePrintShop, setPrintStage, type PrintOrderInput } from '../src/services/print';
 import {
-  DEFAULT_PRINT_RATES as R, addWorkingDays, blankDelivery, illustrationLine, illustrationPrice, perSheet, printStage, printTotals, ratesFrom, sheetsLine, stickerFit,
+  DEFAULT_PRINT_RATES as R, DEFAULT_PRINT_SHOP as S, addWorkingDays, blankDelivery, fromPrice, generalLine, illustrationLine, illustrationPrice, leadDaysFor, lineTotal, perSheet, printKind, printStage, printTitle,
+  printTotals, printWarnings, ratesFrom, sheetsLine, shopFrom, stickerFit,
 } from '../src/domain/print';
 import { payoutSummary } from '../src/domain/money';
 import { toCents } from '../src/lib/money';
@@ -167,5 +168,68 @@ describe('sticker printing orders in Studio', () => {
     await expect(savePrintOrder(null, order({ clientName: '' }))).rejects.toThrow(/who the order is for/);
     await expect(savePrintOrder(null, order({ lines: [] }))).rejects.toThrow(/what to make/);
     await expect(savePrintOrder(null, order({ delivery: { ...blankDelivery(), method: 'courier', address: '' } }))).rejects.toThrow(/delivery address/);
+  });
+});
+
+describe('general printing: business cards, menu boards, QR standees…', () => {
+  it('prices a size plus each add-on per piece, and keeps the studio’s own December prices', () => {
+    // The studio's real orders: business card ₱7.50, laminated A4 print ₱70, name tag ₱3, menu board ₱150.
+    expect(generalLine(S, 'business-cards', 'std', [], 30)).toMatchObject({ kind: 'print', qty: 30, unitPrice: P(7.5), label: 'Business cards, 3.5 × 2 in (standard)' });
+    expect(generalLine(S, 'prints', 'a4', ['photo', 'laminated'], 4)).toMatchObject({ unitPrice: P(70), options: ['photo', 'laminated'] });
+    expect(generalLine(S, 'name-tags', '2x3', [], 100)?.unitPrice).toBe(P(3));
+    expect(generalLine(S, 'menu-boards', 'a4', [], 3)?.unitPrice).toBe(P(150));
+    // Sintra board and a stand: +₱100 on an A4 menu board.
+    expect(generalLine(S, 'menu-boards', 'a4', ['sintra-stand'], 2)).toMatchObject({ unitPrice: P(250), label: 'Menu boards, A4 (8.3 × 11.7 in) · on sintra board, with a stand' });
+    // Laminated business cards on both sides: ₱7.50 + ₱2.50 + ₱2.50.
+    expect(lineTotal(generalLine(S, 'business-cards', 'std', ['both-sides', 'laminated'], 100)!)).toBe(P(1250));
+    // An add-on a size doesn't offer is left out; an unknown product gives nothing.
+    const one = { ...S, products: [{ ...S.products[0], options: [{ key: 'x', name: 'Foil', prices: { other: P(5) } }] }] };
+    expect(generalLine(one, 'business-cards', 'std', ['x'], 1)?.unitPrice).toBe(P(7.5));
+    expect(generalLine(S, 'nope', 'a4', [], 1)).toBeNull();
+    expect(fromPrice(S.products.find((p) => p.key === 'qr-standees')!)).toBe(P(60));
+  });
+
+  it('calls an order without stickers “Printing”, with its own lead time and minimums', () => {
+    const cards = generalLine(S, 'business-cards', 'std', [], 50)!;
+    const sheet = sheetsLine(R, 'prem-matte-glossy', 'die', 3);
+    expect(printKind([cards])).toBe('Printing');
+    expect(printKind([cards, sheet])).toBe('Sticker printing');
+    expect(printTitle([cards])).toMatch(/^Printing: Business cards/);
+    expect(leadDaysFor([cards], R, S)).toEqual(S.leadDays);
+    expect(leadDaysFor([cards, sheet], R, S)).toEqual(R.leadDays);
+    const min = { ...S, products: S.products.map((p) => (p.key === 'business-cards' ? { ...p, minQty: 100 } : p)) };
+    expect(printWarnings({ lines: [cards] }, R, min)).toEqual(['Business cards: at least 100 per order (50 here).']);
+    // Printing is print work: the printer earns their share of it.
+    expect(printTotals({ lines: [cards], delivery: blankDelivery(), printerPct: 20, illustratorPct: 50, downPct: 50 })).toMatchObject({ subtotal: P(375), printerShare: P(75), a4: 0 });
+  });
+
+  it('fills in a saved price list that’s missing parts', () => {
+    expect(shopFrom(undefined)).toBe(S);
+    const s = shopFrom({ products: [{ key: 'k', name: 'Stickers on board' }] });
+    expect(s.leadDays).toEqual(S.leadDays);
+    expect(s.products[0]).toMatchObject({ sizes: [], options: [], minQty: 0, note: '' });
+  });
+
+  it('books a menu board order as a job called Printing, ready by the printing lead time', async () => {
+    const ownerId = await runSetup({ businessName: 'JoshWorks', ownerName: 'Joshua', ownerRole: 'Brand, Logo & Shirt Design', pin: '', deviceName: 'Laptop', seedPackages: false });
+    setActor(ownerId);
+    const res = await savePrintOrder(null, {
+      clientId: null, clientName: 'Hilway Café', contact: 'cafe@example.com', lines: [generalLine(S, 'menu-boards', 'a4', ['sintra-stand'], 2)!],
+      delivery: blankDelivery(), printerId: null, printerPct: 20, illustratorId: null, illustratorPct: 50, designNo: '', files: '', notes: '',
+    });
+    const job = (await db.jobs.get(res.jobId))!;
+    expect(job).toMatchObject({ type: 'Sticker Printing', source: 'Printing' });
+    expect(job.title).toMatch(/^Printing: Menu boards, A4/);
+    expect(job.brief).toMatch(/^Printing: 2 × Menu boards/);
+    expect((await db.jobMoney.get(res.jobId))?.total).toBe(P(500));
+    expect(await approvePrint(res.jobId)).toBe(addWorkingDays(todayISO(), S.leadDays.max));
+  });
+
+  it('the owner saves their own printing prices; a product needs a name and a size', async () => {
+    await savePrintShop({ ...S, products: [...S.products, { key: 'tarp', name: ' Tarpaulin ', note: '', sizes: [{ key: '2x3', name: '2 × 3 ft', price: P(180) }], options: [{ key: 'e', name: '', prices: {} }], minQty: 0 }] });
+    const saved = await getSetting('printShop');
+    expect(saved.products.at(-1)).toMatchObject({ name: 'Tarpaulin', options: [] });
+    await expect(savePrintShop({ ...S, products: [{ key: 'x', name: '', note: '', sizes: [], options: [], minQty: 0 }] })).rejects.toThrow(/needs a name/);
+    await expect(savePrintShop({ ...S, products: [{ key: 'x', name: 'Mugs', note: '', sizes: [], options: [], minQty: 0 }] })).rejects.toThrow(/at least one size/);
   });
 });

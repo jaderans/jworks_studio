@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Route, Routes, useNavigate, useSearchParams } from 'react-router';
-import { Megaphone, Pencil, Plus, Rocket, Trash2, Wand2 } from 'lucide-react';
+import { Mail, Megaphone, Pencil, Plus, Rocket, Trash2, Wand2 } from 'lucide-react';
 import { useApp } from '../../app/AppContext';
 import { Badge, Button, Callout, EmptyState, PageHeader, Segmented, Tabs, Toggle } from '../../components/ui';
 import { Field, MoneyInput, Select, TextArea, TextInput } from '../../components/form';
@@ -20,12 +20,15 @@ import { EMPTY_PERSONA, blankCampaign, deleteCampaign, deleteFunnel, launchCampa
 import { CAMPAIGN_COLORS, campaignColor, campaignEnd, nextCampaignColor } from '../../domain/campaignDays';
 import { addDays, daysFrom, fmtDateRange, fmtIsoDate, fmtIsoWeekday, mondayOnOrAfter, todayISO } from '../../lib/time';
 import { PostDialog } from '../calendar/PostDialog';
+import { EmailCampaignDialog, EmailPanel } from './EmailCampaign';
+import { emailRates } from '../../domain/emailCampaigns';
 import type { Campaign, CampaignGoal, Funnel, FunnelStage, Kpi, Persona, ServiceKey } from '../../db/types';
 
 export default function CampaignsPage() {
   const app = useApp();
   const [params, setParams] = useSearchParams();
   const [building, setBuilding] = useState<CampaignTemplate | 'blank' | 'pick' | null>(() => (params.get('new') ? 'pick' : null));
+  const [emailing, setEmailing] = useState(false);
   const closeBuilder = () => {
     setBuilding(null);
     if (params.get('new')) setParams({}, { replace: true });
@@ -37,9 +40,14 @@ export default function CampaignsPage() {
         subtitle="A goal, an audience, one offer and a short run of posts that move people from seeing you to messaging you."
         actions={
           app.can('editCampaigns') ? (
-            <Button variant="primary" onClick={() => setBuilding('pick')}>
-              <Megaphone size={18} /> New campaign
-            </Button>
+            <>
+              <Button onClick={() => setEmailing(true)}>
+                <Mail size={18} /> Email campaign
+              </Button>
+              <Button variant="primary" onClick={() => setBuilding('pick')}>
+                <Megaphone size={18} /> New campaign
+              </Button>
+            </>
           ) : undefined
         }
       />
@@ -56,6 +64,7 @@ export default function CampaignsPage() {
         <Route path="seasons" element={<Seasons onUse={(t) => setBuilding(t)} />} />
       </Routes>
       <CampaignBuilder start={building} onClose={closeBuilder} />
+      {emailing ? <EmailCampaignDialog campaign="new" onClose={() => setEmailing(false)} /> : null}
     </div>
   );
 }
@@ -76,19 +85,21 @@ function CampaignList({ onNew }: { onNew: () => void }) {
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<'' | Campaign['status']>('');
   const [goal, setGoal] = useState<'' | CampaignGoal>('');
+  const [kind, setKind] = useState<'' | 'social' | 'email'>('');
   const all = (campaigns ?? []).filter((c) => app.inScope(c.clientId));
   const needle = q.trim().toLowerCase();
   const list = all.filter(
     (c) =>
       (!status || c.status === status) &&
       (!goal || c.goal === goal) &&
-      (!needle || `${c.name} ${c.offer} ${clients.find((x) => x.id === c.clientId)?.name ?? ''}`.toLowerCase().includes(needle)),
+      (!kind || (kind === 'email') === !!c.email) &&
+      (!needle || `${c.name} ${c.offer} ${c.email?.subject ?? ''} ${c.email?.listName ?? ''} ${clients.find((x) => x.id === c.clientId)?.name ?? ''}`.toLowerCase().includes(needle)),
   );
   if (!campaigns) return null;
   if (!all.length)
     return (
       <EmptyState icon={<Megaphone size={40} />} title="No campaigns yet" action={app.can('editCampaigns') ? <Button variant="primary" onClick={onNew}>Plan one from a template</Button> : undefined}>
-        Pick a template (rebrand month, merch drop, Paskua giveaways, your SMM launch…) and the posts land on the calendar.
+        Pick a template (rebrand month, merch drop, Paskua giveaways, your SMM launch…) and the posts land on the calendar. Sending emails to a list from Mailmeteor? Log it as an email campaign.
       </EmptyState>
     );
   return (
@@ -96,13 +107,19 @@ function CampaignList({ onNew }: { onNew: () => void }) {
       <FilterBar
         id="campaigns"
         search={{ value: q, onChange: setQ, placeholder: 'Search campaigns, offers or clients' }}
-        active={(status ? 1 : 0) + (goal ? 1 : 0)}
+        active={(status ? 1 : 0) + (goal ? 1 : 0) + (kind ? 1 : 0)}
         onClear={() => {
           setQ('');
           setStatus('');
           setGoal('');
+          setKind('');
         }}
       >
+        <Select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+          <option value="">Posts and email</option>
+          <option value="social">Social posts</option>
+          <option value="email">Email</option>
+        </Select>
         <Select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
           <option value="">All statuses</option>
           <option value="draft">Draft</option>
@@ -142,12 +159,31 @@ function CampaignList({ onNew }: { onNew: () => void }) {
                 </span>
               ) : null}
               {c.ctaKeyword ? <Badge tone="yellow">DM “{c.ctaKeyword}”</Badge> : null}
-              <div className="prog" aria-label={`${done} of ${mine.length} posts posted`}>
-                <span style={{ width: `${mine.length ? (done / mine.length) * 100 : 0}%` }} />
-              </div>
-              <span className="tiny muted">
-                {done}/{mine.length} posted · {compactNumber(res.views)} views · {compactNumber(res.shares)} shares · {res.leads} leads
-              </span>
+              {c.email ? (
+                <>
+                  <span className="small">
+                    <Badge tone="teal">
+                      <Mail size={12} /> Email
+                    </Badge>{' '}
+                    {c.email.subject}
+                  </span>
+                  <div className="prog" aria-label={`${c.email.results.sent} of ${c.email.recipients} sent`}>
+                    <span style={{ width: `${c.email.recipients ? Math.min(100, (c.email.results.sent / c.email.recipients) * 100) : 0}%` }} />
+                  </div>
+                  <span className="tiny muted">
+                    {c.email.results.sent}/{c.email.recipients} sent · {c.email.results.replies} repl{c.email.results.replies === 1 ? 'y' : 'ies'} ({emailRates(c.email).replies}%) · {c.email.results.failures} failed
+                  </span>
+                </>
+              ) : (
+                <>
+                  <div className="prog" aria-label={`${done} of ${mine.length} posts posted`}>
+                    <span style={{ width: `${mine.length ? (done / mine.length) * 100 : 0}%` }} />
+                  </div>
+                  <span className="tiny muted">
+                    {done}/{mine.length} posted · {compactNumber(res.views)} views · {compactNumber(res.shares)} shares · {res.leads} leads
+                  </span>
+                </>
+              )}
             </button>
           );
         })}
@@ -174,6 +210,7 @@ function CampaignDetail({ id, onClose }: { id: string | null; onClose: () => voi
   const cov = coverage(mine);
   const actual = (k: Kpi['metric']): number => (k === 'sales' ? 0 : (res as unknown as Record<string, number>)[k] ?? 0);
   const edit = app.can('editCampaigns');
+  const email = c.email ? (c as Campaign & { email: NonNullable<Campaign['email']> }) : null;
   return (
     <Dialog
       open={!!id}
@@ -186,7 +223,7 @@ function CampaignDetail({ id, onClose }: { id: string | null; onClose: () => voi
             <Button
               variant="danger"
               onClick={async () => {
-                const withPosts = await app.confirm({ title: 'Delete this campaign?', message: 'Its unposted posts are deleted too. Posted ones stay on the calendar.', confirmLabel: 'Delete', tone: 'danger' });
+                const withPosts = await app.confirm({ title: 'Delete this campaign?', message: email && !mine.length ? 'The email, its list details and results are deleted.' : 'Its unposted posts are deleted too. Posted ones stay on the calendar.', confirmLabel: 'Delete', tone: 'danger' });
                 if (!withPosts) return;
                 await deleteCampaign(c.id, true);
                 onClose();
@@ -200,7 +237,7 @@ function CampaignDetail({ id, onClose }: { id: string | null; onClose: () => voi
             </Button>
             <Select aria-label="Status" value={c.status} onChange={(e) => saveCampaign({ ...c, status: e.target.value as Campaign['status'] })} style={{ width: 'auto' }}>
               <option value="draft">Draft</option>
-              <option value="active">Active</option>
+              <option value="active">{email ? 'Sending' : 'Active'}</option>
               <option value="paused">Paused</option>
               <option value="done">Done</option>
             </Select>
@@ -208,76 +245,85 @@ function CampaignDetail({ id, onClose }: { id: string | null; onClose: () => voi
         ) : undefined
       }
     >
-      <dl className="kv">
-        <dt>Dates</dt>
-        <dd>
-          <span className="camp-dot" style={{ '--camp': campaignColor(c) } as CSSProperties} aria-hidden="true" /> {fmtDateRange(c.startDate, campaignEnd(c))}
-        </dd>
-        <dt>Goal</dt>
-        <dd>{GOAL_LABEL[c.goal]}</dd>
-        {c.offer ? (
-          <>
-            <dt>Offer</dt>
-            <dd>{c.offer}</dd>
-          </>
-        ) : null}
-        {c.keyMessage ? (
-          <>
-            <dt>Key message</dt>
-            <dd>{c.keyMessage}</dd>
-          </>
-        ) : null}
-        {c.ctaKeyword ? (
-          <>
-            <dt>DM keyword</dt>
-            <dd>“{c.ctaKeyword}”</dd>
-          </>
-        ) : null}
-        {c.audience.who ? (
-          <>
-            <dt>Audience</dt>
+      {email ? <EmailPanel c={email} /> : null}
+      {email && !mine.length ? null : (
+        <>
+          <dl className="kv">
+            <dt>Dates</dt>
             <dd>
-              {c.audience.who}
-              {c.audience.pains ? <div className="muted small">Pains: {c.audience.pains}</div> : null}
+              <span className="camp-dot" style={{ '--camp': campaignColor(c) } as CSSProperties} aria-hidden="true" /> {fmtDateRange(c.startDate, campaignEnd(c))}
             </dd>
-          </>
-        ) : null}
-      </dl>
-      {c.kpis.length ? (
-        <div className="stack">
-          <h3>Targets</h3>
-          {c.kpis.map((k) => (
-            <Meter key={k.metric} label={k.metric === 'leads' ? 'Leads (DMs, inquiries)' : k.metric[0].toUpperCase() + k.metric.slice(1)} value={actual(k.metric)} target={k.target} />
-          ))}
-          <p className="tiny muted">Numbers come from results logged on this campaign’s posts. Log sales on the client or in your notes.</p>
-        </div>
-      ) : null}
-      <div className="stack">
-        <h3>Funnel</h3>
-        <FunnelChart counts={cov.counts} labels={Object.fromEntries((funnel?.stages ?? []).map((s) => [s.key, s.goal])) as Partial<Record<FunnelStage, string>>} />
-        {cov.empty.length ? <Callout tone="warn">No posts for {cov.empty.map((s) => STAGE_META[s].label).join(', ')} yet. People drop out where a stage is empty.</Callout> : null}
-      </div>
-      <div className="stack">
-        <h3>Posts</h3>
-        <div className="card flush">
-          <div className="list">
-            {mine.map((p) => (
-              <button key={p.id} type="button" className="list-item click" onClick={() => setPostOpen(p.id)}>
-                <span className="main-text">
-                  <b>{p.title}</b>
-                  <span>
-                    {p.date ? fmtIsoWeekday(p.date) : 'No date'} · {p.funnelStage ? STAGE_META[p.funnelStage].label : 'No stage'}
-                  </span>
-                </span>
-                <MemberDots ids={p.assignees} members={memberMap} />
-                <StatusBadge status={p.status} />
-              </button>
-            ))}
+            <dt>Goal</dt>
+            <dd>{GOAL_LABEL[c.goal]}</dd>
+            {c.offer ? (
+              <>
+                <dt>Offer</dt>
+                <dd>{c.offer}</dd>
+              </>
+            ) : null}
+            {c.keyMessage ? (
+              <>
+                <dt>Key message</dt>
+                <dd>{c.keyMessage}</dd>
+              </>
+            ) : null}
+            {c.ctaKeyword ? (
+              <>
+                <dt>DM keyword</dt>
+                <dd>“{c.ctaKeyword}”</dd>
+              </>
+            ) : null}
+            {c.audience.who ? (
+              <>
+                <dt>Audience</dt>
+                <dd>
+                  {c.audience.who}
+                  {c.audience.pains ? <div className="muted small">Pains: {c.audience.pains}</div> : null}
+                </dd>
+              </>
+            ) : null}
+          </dl>
+          {c.kpis.length ? (
+            <div className="stack">
+              <h3>Targets</h3>
+              {c.kpis.map((k) => (
+                <Meter key={k.metric} label={k.metric === 'leads' ? 'Leads (DMs, inquiries)' : k.metric[0].toUpperCase() + k.metric.slice(1)} value={actual(k.metric)} target={k.target} />
+              ))}
+              <p className="tiny muted">Numbers come from results logged on this campaign’s posts. Log sales on the client or in your notes.</p>
+            </div>
+          ) : null}
+          <div className="stack">
+            <h3>Funnel</h3>
+            <FunnelChart counts={cov.counts} labels={Object.fromEntries((funnel?.stages ?? []).map((s) => [s.key, s.goal])) as Partial<Record<FunnelStage, string>>} />
+            {cov.empty.length ? <Callout tone="warn">No posts for {cov.empty.map((s) => STAGE_META[s].label).join(', ')} yet. People drop out where a stage is empty.</Callout> : null}
           </div>
-        </div>
-      </div>
+          <div className="stack">
+            <h3>Posts</h3>
+            <div className="card flush">
+              <div className="list">
+                {mine.map((p) => (
+                  <button key={p.id} type="button" className="list-item click" onClick={() => setPostOpen(p.id)}>
+                    <span className="main-text">
+                      <b>{p.title}</b>
+                      <span>
+                        {p.date ? fmtIsoWeekday(p.date) : 'No date'} · {p.funnelStage ? STAGE_META[p.funnelStage].label : 'No stage'}
+                      </span>
+                    </span>
+                    <MemberDots ids={p.assignees} members={memberMap} />
+                    <StatusBadge status={p.status} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
       <PostDialog open={!!postOpen} postId={postOpen} onClose={() => setPostOpen(null)} />
-      <CampaignEditor campaign={editing ? c : null} onClose={() => setEditing(false)} />
+      {email ? (
+        editing ? <EmailCampaignDialog campaign={c} onClose={() => setEditing(false)} /> : null
+      ) : (
+        <CampaignEditor campaign={editing ? c : null} onClose={() => setEditing(false)} />
+      )}
     </Dialog>
   );
 }

@@ -89,7 +89,7 @@ export function JoinPage({ onJoined, onSetUpAlone }: { onJoined: () => void; onS
             <AuthForm defaultEmail={invite.e ?? ''} />
             {onSetUpAlone && !linked ? (
               <p className="tiny muted">
-                Not on the JoshWorks team?{' '}
+                Starting a brand-new studio, on its very first device?{' '}
                 <button type="button" className="link-btn" onClick={onSetUpAlone}>
                   Set up this device on its own
                 </button>

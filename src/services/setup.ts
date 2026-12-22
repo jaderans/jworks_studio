@@ -1,5 +1,5 @@
 import { db } from '../db/db';
-import { audit, build, setActor } from '../db/write';
+import { audit, build, seeded, setActor } from '../db/write';
 import { getLocal, setLocal, updateDevice } from '../db/local';
 import { DEFAULT_BUSINESS, DEFAULT_VOICE, setSetting } from '../db/settings';
 import { hashPin, newSalt } from '../lib/hash';
@@ -42,14 +42,17 @@ export async function runSetup(input: SetupInput): Promise<string> {
     notes: '',
   });
   await db.transaction('rw', [db.settings, db.members, db.packages, db.contractTemplates, db.snippets, db.audit, db.local], async () => {
-    await setSetting('business', { ...DEFAULT_BUSINESS, name: input.businessName.trim() || 'JoshWorks' });
-    await setSetting('voice', DEFAULT_VOICE);
-    await setSetting('security', input.pin ? { pinHash: hashPin(input.pin, salt), pinSalt: salt } : { pinHash: null, pinSalt: null });
+    // Starter values: on a device that later joins the team, the studio's own settings replace them.
+    await setSetting('business', { ...DEFAULT_BUSINESS, name: input.businessName.trim() || 'JoshWorks' }, { seed: true });
+    await setSetting('voice', DEFAULT_VOICE, { seed: true });
+    await setSetting('security', input.pin ? { pinHash: hashPin(input.pin, salt), pinSalt: salt } : { pinHash: null, pinSalt: null }, { seed: true });
     await db.members.put(owner);
     if (input.seedPackages) await loadCatalog({ archiveOld: false });
-    if ((await db.snippets.count()) === 0) await db.snippets.bulkPut(SEED_SNIPPETS.map((s, i) => build<Snippet>({ ...s, id: `seed-snip-${i + 1}` })));
+    if ((await db.snippets.count()) === 0) await db.snippets.bulkPut(SEED_SNIPPETS.map((s, i) => seeded<Snippet>({ ...s, id: `seed-snip-${i + 1}` })));
     await updateDevice({ name: input.deviceName || 'Main device' });
     await setLocal('currentMemberId', owner.id);
+    // If this device joins a team later, this owner is the team's own (see sync/cloud.ts).
+    await setLocal('setupOwnerId', owner.id);
     await setLocal('setupDone', true);
     setActor(owner.id);
     await audit('setup', 'app', null, `Set up JoshWorks Studio for ${input.businessName || 'JoshWorks'}`);
@@ -71,6 +74,8 @@ export async function runRestoreSetup(file: BackupFile, deviceName: string): Pro
   const owner = members.find((m) => m.deleted !== 1 && m.active === 1 && m.appRole === 'owner') ?? null;
   if (owner) {
     await setLocal('currentMemberId', owner.id);
+    // If this device joins a team later, this owner is the team's own (see sync/cloud.ts).
+    await setLocal('setupOwnerId', owner.id);
     setActor(owner.id);
   }
   await setLocal('setupDone', true);

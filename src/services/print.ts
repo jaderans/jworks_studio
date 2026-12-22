@@ -6,18 +6,19 @@ import { EMPTY_PROGRESS } from '../domain/jobs';
 import { exactPct } from '../domain/posFeed';
 import { jobBalance } from '../domain/money';
 import {
-  PRINT_STAGE_LABEL, STAGE_STATUS, addWorkingDays, lineTotal, printStage, printTitle, printTotals, ratesFrom, type PrintStage,
+  PRINT_STAGE_LABEL, STAGE_STATUS, addWorkingDays, leadDaysFor, lineTotal, printKind, printStage, printTitle, printTotals, ratesFrom, shopFrom, type PrintStage,
 } from '../domain/print';
 import { nextJobNo, saveProgress } from './jobs';
 import { blankClient } from './clients';
 import { recomputeEarnings } from './money';
 import { peso, type Cents } from '../lib/money';
 import { isoDate, todayISO } from '../lib/time';
-import type { Client, Expense, Job, JobMoney, JobProgress, PrintDelivery, PrintJob, PrintLine, PrintRates, ProposalItem } from '../db/types';
+import type { Client, Expense, Job, JobMoney, JobProgress, PrintDelivery, PrintJob, PrintLine, PrintRates, PrintShop, ProposalItem } from '../db/types';
 
 /**
- * Sticker printing orders made in Studio, for customers who don't order at a
- * booth event. Each one is a Sticker Printing job: the customer as a client,
+ * Printing orders made in Studio (stickers, and general printing such as business
+ * cards and menu boards), for customers who don't order at a booth event. Each one
+ * is a Sticker Printing job (the job type, whatever is printed): the customer as a client,
  * its lines as the job's price, the down payment and the balance as payments,
  * whoever prints and draws it earning their exact shares as the customer pays,
  * and the courier fee and materials as the job's expenses. The order itself
@@ -78,7 +79,7 @@ async function clientFor(o: PrintOrderInput): Promise<{ id: string; name: string
     (digits(parts.phone).length >= 7 && clients.find((x) => digits(x.phone) === digits(parts.phone))) ||
     clients.find((x) => key(x.name) === key(name));
   if (found) return { id: found.id, name: found.name };
-  const rec = await create<Client>(db.clients, blankClient({ name, ...parts, stage: 'active', source: 'Sticker printing', startDate: todayISO(), platforms: [] }));
+  const rec = await create<Client>(db.clients, blankClient({ name, ...parts, stage: 'active', source: printKind(o.lines), startDate: todayISO(), platforms: [] }));
   await audit('create', 'client', rec.id, `Added the client ${rec.name}`);
   return { id: rec.id, name: rec.name };
 }
@@ -97,7 +98,7 @@ function itemsOf(lines: readonly PrintLine[], delivery: PrintDelivery): Proposal
 function briefOf(p: PrintJob): string {
   const what = p.lines.map((l) => `${l.qty} × ${l.label}`).join('; ');
   const how = p.delivery.method === 'courier' ? `Courier${p.delivery.courier ? ` (${p.delivery.courier})` : ''} to ${p.delivery.address}.` : 'Pickup in Iloilo City.';
-  return [`Sticker printing: ${what}.`, how, p.designNo ? `Design no. ${p.designNo}.` : '', p.contact ? `Contact: ${p.contact}.` : '', p.notes].filter(Boolean).join('\n');
+  return [`${printKind(p.lines)}: ${what}.`, how, p.designNo ? `Design no. ${p.designNo}.` : '', p.contact ? `Contact: ${p.contact}.` : '', p.notes].filter(Boolean).join('\n');
 }
 
 /** Exact shares of the job total for whoever prints and draws it (one person can do both). */
@@ -167,7 +168,7 @@ export async function savePrintOrder(jobId: string | null, o: PrintOrderInput): 
   if (prevJob) job = await save(db.jobs, { ...prevJob, ...fields, deleted: 0 });
   else {
     job = await create<Job>(db.jobs, {
-      number: await nextJobNo(), priority: 'med', startDate: todayISO(), dueDate: '', rush: false, source: 'Sticker printing', budgetNote: '', ...(fields as Required<Pick<Job, 'title' | 'type' | 'clientId' | 'clientName' | 'designers' | 'lead' | 'brief' | 'revisionsIncluded'>>),
+      number: await nextJobNo(), priority: 'med', startDate: todayISO(), dueDate: '', rush: false, source: printKind(print.lines), budgetNote: '', ...(fields as Required<Pick<Job, 'title' | 'type' | 'clientId' | 'clientName' | 'designers' | 'lead' | 'brief' | 'revisionsIncluded'>>),
     });
     await create<JobProgress>(db.jobProgress, { ...EMPTY_PROGRESS, status: 'not-started', id: job.id });
   }
@@ -188,7 +189,7 @@ export async function savePrintOrder(jobId: string | null, o: PrintOrderInput): 
     couponId: o.coupon?.couponId,
     deductionPct: 0,
     split: splitOf(print, totals),
-    notes: `Sticker printing order. ${print.printerId ? `Printer: ${print.printerPct}% of the print work${totals.discount ? ' after the coupon' : ''}, ${peso(totals.printerShare)}.` : 'No printer set yet.'}${print.illustratorId && totals.illustration ? ` Illustrator: ${print.illustratorPct}% of the illustration, ${peso(totals.illustratorShare)}.` : ''}`,
+    notes: `${printKind(print.lines)} order. ${print.printerId ? `Printer: ${print.printerPct}% of the print work${totals.discount ? ' after the coupon' : ''}, ${peso(totals.printerShare)}.` : 'No printer set yet.'}${print.illustratorId && totals.illustration ? ` Illustrator: ${print.illustratorPct}% of the illustration, ${peso(totals.illustratorShare)}.` : ''}`,
     print,
     deleted: 0,
   };
@@ -196,7 +197,7 @@ export async function savePrintOrder(jobId: string | null, o: PrintOrderInput): 
   await writeExpenses(job.id, job.number, print, totals, job.startDate || todayISO());
   await recomputeEarnings([job.id]);
   if (prevMoney && prevMoney.total !== totals.total) await audit('price', 'job', job.id, `${job.number}: ${peso(prevMoney.total)} → ${peso(totals.total)}`);
-  if (!prevJob) await audit('create', 'job', job.id, `${job.number}: sticker printing for ${client.name}, ${peso(totals.total)}`);
+  if (!prevJob) await audit('create', 'job', job.id, `${job.number}: ${printKind(print.lines).toLowerCase()} for ${client.name}, ${peso(totals.total)}`);
   return { jobId: job.id, number: job.number, created: !prevJob };
 }
 
@@ -215,9 +216,9 @@ export const markProofSent = (jobId: string) => patchPrint(jobId, { proofAt: Dat
 
 /** The customer approved the proof: it's ready by the end of the lead time (working days). */
 export async function approvePrint(jobId: string): Promise<string> {
-  const { job } = await getOrder(jobId);
-  const rates = await getSetting('printRates');
-  const due = addWorkingDays(todayISO(), rates.leadDays.max);
+  const { job, print } = await getOrder(jobId);
+  const [rates, shop] = await Promise.all([getSetting('printRates'), getSetting('printShop')]);
+  const due = addWorkingDays(todayISO(), leadDaysFor(print.lines, rates, shopFrom(shop)).max);
   await patchPrint(jobId, { approvedAt: Date.now() });
   await save(db.jobs, { ...job, dueDate: due });
   await audit('job', 'job', jobId, `${job.number}: proof approved, ready by ${due}`);
@@ -257,6 +258,22 @@ export { PRINT_STAGE_LABEL };
 export async function savePrintRates(r: PrintRates): Promise<void> {
   await setSetting('printRates', { ...r, ratesVersion: 2 });
   await audit('price', 'settings', 'printRates', 'Saved the sticker printing rate card');
+}
+
+/** The general printing price list (business cards, menu boards…): Studio's own, apart from the POS's sticker rate card. */
+export async function savePrintShop(shop: PrintShop): Promise<void> {
+  const clean = shopFrom(shop);
+  for (const p of clean.products) {
+    if (!p.name.trim()) throw new Error('Every product needs a name.');
+    if (!p.sizes.length) throw new Error(`${p.name}: add at least one size.`);
+    if (p.sizes.some((x) => !x.name.trim())) throw new Error(`${p.name}: every size needs a name.`);
+  }
+  await setSetting('printShop', {
+    ...clean,
+    version: clean.version ?? 1,
+    products: clean.products.map((p) => ({ ...p, name: p.name.trim(), note: p.note.trim(), sizes: p.sizes.map((x) => ({ ...x, name: x.name.trim() })), options: p.options.filter((o) => o.name.trim()).map((o) => ({ ...o, name: o.name.trim() })) })),
+  });
+  await audit('price', 'settings', 'printShop', 'Saved the general printing prices');
 }
 
 /** The POS's own rate card, when the POS is used on this device (opened read-only). */

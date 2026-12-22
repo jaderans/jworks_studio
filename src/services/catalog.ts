@@ -1,5 +1,5 @@
 import { alive, db } from '../db/db';
-import { audit, build, save } from '../db/write';
+import { audit, save, seeded } from '../db/write';
 import { getSetting, setSetting } from '../db/settings';
 import { CATALOG_VERSION, PRICE_CHANGES, SEED_PACKAGES } from '../domain/packages';
 import { SEED_TEMPLATES, TEMPLATE_CHANGES } from '../domain/contractTemplates';
@@ -41,7 +41,7 @@ export async function loadCatalog(opts: { archiveOld?: boolean } = {}): Promise<
   const existing = new Map((await db.packages.toArray()).map((p) => [p.id, p]));
   for (const seed of SEED_PACKAGES) {
     if (existing.has(seed.id)) continue;
-    await db.packages.put(build<Package>(seed));
+    await db.packages.put(seeded<Package>(seed));
     added++;
   }
   if (opts.archiveOld ?? from < 1) {
@@ -62,7 +62,7 @@ export async function loadCatalog(opts: { archiveOld?: boolean } = {}): Promise<
   const stored = new Map((await db.contractTemplates.toArray()).map((t) => [t.id, t]));
   for (const t of SEED_TEMPLATES) {
     if (stored.has(t.id)) continue;
-    await db.contractTemplates.put(build<ContractTemplate>(t));
+    await db.contractTemplates.put(seeded<ContractTemplate>(t));
     templates++;
   }
   // Template details from later versions (e.g. Motion Graphics now offers Video), where unedited.
@@ -77,7 +77,7 @@ export async function loadCatalog(opts: { archiveOld?: boolean } = {}): Promise<
     updated++;
   }
   const money = await getSetting('money');
-  await setSetting('money', { ...money, catalogVersion: CATALOG_VERSION });
+  await setSetting('money', { ...money, catalogVersion: CATALOG_VERSION }, { seed: true });
   if (added || templates) await audit('price', 'package', null, `Loaded the price list (${added} items) and ${templates} contract templates`);
   if (repriced) await audit('price', 'package', null, `${repriced} price list items took the new prices of catalog version ${CATALOG_VERSION}`);
   await upgradeTemplates();
@@ -106,7 +106,7 @@ export async function upgradeTemplates(): Promise<{ updated: number; edited: str
     await save(db.contractTemplates, { ...t, ...r.patch });
     updated++;
   }
-  await setSetting('money', { ...(await getSetting('money')), templateVersion: TEMPLATE_VERSION });
+  await setSetting('money', { ...(await getSetting('money')), templateVersion: TEMPLATE_VERSION }, { seed: true });
   if (updated) await audit('template', 'contractTemplate', null, `Updated ${updated} contract templates to the new questionnaires and terms`);
   return { updated, edited };
 }

@@ -6,11 +6,12 @@ import {
 } from 'firebase/auth';
 import {
   Timestamp, collection, connectFirestoreEmulator, doc, getDoc, getDocs, initializeFirestore, memoryLocalCache, onSnapshot, query,
-  serverTimestamp, setDoc, where, writeBatch, type Firestore, type Unsubscribe,
+  serverTimestamp, setDoc, where, writeBatch, type DocumentSnapshot, type Firestore, type FirestoreError, type QuerySnapshot, type SnapshotMetadata, type Unsubscribe,
 } from 'firebase/firestore';
 import { liveQuery, type Subscription } from 'dexie';
 import { alive, db, MANAGER_TABLES, SYNCED_TABLES, syncedTable, type SyncedTableName } from '../db/db';
 import { getLocal, setLocal } from '../db/local';
+import { currentDevice, isSeeded } from '../db/write';
 import { isNewer } from '../services/backup';
 import { getSyncStatus, setSyncStatus, type CloudAccess } from './useSync';
 import type { CloudConfig } from './config';
@@ -39,7 +40,7 @@ const WRITE: Record<AppRole, readonly SyncedTableName[]> = {
 };
 const SETTINGS_READ: Record<AppRole, readonly string[]> = {
   owner: [],
-  manager: ['business', 'voice', 'cadence', 'checklist', 'rates', 'ai', 'contract', 'money', 'bir', 'payMethods', 'email', 'rateCard'],
+  manager: ['business', 'voice', 'cadence', 'checklist', 'rates', 'ai', 'contract', 'money', 'bir', 'payMethods', 'email', 'rateCard', 'printRates', 'printShop'],
   designer: ['business', 'voice', 'cadence', 'checklist', 'ai'],
 };
 
@@ -57,6 +58,12 @@ let timer: number | null = null;
 let interval: number | null = null;
 let lastPull: Record<string, number> = {};
 let started = false;
+/**
+ * Uploads wait until this device has the team's latest copy (every listener's
+ * first answer from the server is in), so a device that was away, or new to
+ * the team, never sends old or starter records over the team's work.
+ */
+let pushReady = false;
 
 const onlineHandler = () => schedulePush(500);
 
@@ -84,6 +91,13 @@ export function withTimeout<T>(p: Promise<T>, what: string, ms = STUCK_MS): Prom
     );
   });
   return Promise.race([p, late]).finally(() => window.clearTimeout(timer));
+}
+
+/** The owner's studio is under another team name in this Firebase project: the device moves there. */
+class MovedStudio extends Error {
+  constructor(readonly ws: string) {
+    super(`Your studio is under the team name “${ws}”. Switching this device to it…`);
+  }
 }
 
 /** Bumped for every sign-in change, so a connection that finishes late never sets up an old sign-in. */
@@ -129,6 +143,8 @@ let listenerGen = 0;
 
 function stopListeners() {
   listenerGen++;
+  gateGen++;
+  pushReady = false;
   listeners.forEach((u) => u());
   listeners = [];
 }
@@ -175,6 +191,24 @@ export async function connectCloud(c: CloudConfig): Promise<void> {
   await startCloudSync();
 }
 
+/**
+ * Start this device over from the team's copy: everything on it that syncs is
+ * cleared and downloaded again, as on a new phone. For a device that was set
+ * up on its own, or shows old prices or missing work. Changes it hasn't
+ * uploaded are lost, so the screen downloads a backup of it first. The
+ * sign-in stays.
+ */
+export async function startOverFromTeam(): Promise<void> {
+  const c = await getCloudConfig();
+  if (!c) throw new Error('Connect this device to the team first.');
+  await teardown(false);
+  for (const t of SYNCED_TABLES) await syncedTable(t).clear();
+  lastPull = {};
+  await setLocal('lastPull', {});
+  await setLocal(`joined:${c.firebase.projectId}/${c.ws}`, false);
+  await startCloudSync();
+}
+
 /** Stop syncing on this device. Its data stays here. */
 export async function disconnectCloud(): Promise<void> {
   await teardown(true);
@@ -191,8 +225,33 @@ const need = () => {
 
 /** The owner's own account, made once when setting up the studio's cloud. No email confirmation. */
 export async function signUpCloud(email: string, password: string): Promise<void> {
-  const { auth } = need();
+  const { auth, cfg } = need();
+  // A brand-new login has no studio anywhere yet: this device may start the team's cloud.
+  await setLocal('createWs', cfg.ws);
   await createUserWithEmailAndPassword(auth, email.trim(), password);
+}
+
+/** Start the studio's cloud under this team name from this device (Settings → Cloud sync, when there's none yet). */
+export async function startWorkspaceHere(): Promise<void> {
+  const { cfg } = need();
+  await setLocal('createWs', cfg.ws);
+  setSyncStatus({ missingWs: null });
+  await syncNow();
+}
+
+/** The team name the owner's studio uses in this Firebase project, as their own devices last recorded it. */
+async function studioOf(uid: string): Promise<string | null> {
+  const { fs } = need();
+  const snap = await getDoc(doc(fs, 'owners', uid)).catch(() => null);
+  const ws = snap?.exists() ? (snap.data().studio as { ws?: unknown } | undefined)?.ws : null;
+  return typeof ws === 'string' && ws ? ws : null;
+}
+
+/** Remember where this owner's studio is, so their next device finds it whatever team name it was given. */
+async function recordStudio(uid: string): Promise<void> {
+  const { fs, cfg } = need();
+  const business = (await db.settings.get('business'))?.value as { name?: string } | undefined;
+  await setDoc(doc(fs, 'owners', uid), { studio: { ws: cfg.ws, name: business?.name ?? '', at: Date.now() } }, { merge: true }).catch(() => undefined);
 }
 
 /**
@@ -300,6 +359,13 @@ async function localOwnerId(): Promise<string | null> {
   return owners.find((m) => m.id === current)?.id ?? owners[0]?.id ?? null;
 }
 
+/** This login made the studio's workspace (its owner, on every device). */
+async function createdStudio(user: User): Promise<boolean> {
+  const { fs, cfg } = need();
+  const ws = await getDoc(doc(fs, 'camp', cfg.ws)).catch(() => null);
+  return !!ws?.exists() && ws.data().ownerUid === user.uid;
+}
+
 async function resolveAccess(user: User): Promise<CloudAccess | null> {
   const { fs, cfg } = need();
   const email = (user.email ?? '').toLowerCase();
@@ -313,7 +379,8 @@ async function resolveAccess(user: User): Promise<CloudAccess | null> {
         `${email} has a Studio login the owner made, with its own temporary password. Use that one, or ask the owner to tap “Fix sign-in” → “Use the same login as JoshWorks POS” for you.`,
       );
     // Access on the login they already have (their JoshWorks POS one): the cloud needs their email confirmed once.
-    if (!d.uid && !(await confirmed(user))) {
+    // Not the studio's creator: the rules let them in as the owner on any device, confirmed or not.
+    if (!d.uid && !(await confirmed(user)) && !(await createdStudio(user))) {
       await askToConfirm(user);
       throw new Error(`Confirm your email first: open the link we sent to ${email} (check Spam too), then tap Sync now. It’s once, and counts for JoshWorks POS too.`);
     }
@@ -323,6 +390,19 @@ async function resolveAccess(user: User): Promise<CloudAccess | null> {
   const ws = await getDoc(wsRef).catch((e) => (isDenied(e) ? null : Promise.reject(e)));
   const ownerId = await localOwnerId();
   const setupDone = await getLocal<boolean>('setupDone', false);
+  if (ws && !ws.exists()) {
+    // No studio under this team name. The owner's studio may be under another one in this project
+    // (their own devices record where): go there, never start a second, empty studio.
+    const known = await studioOf(user.uid);
+    if (known && known !== cfg.ws) throw new MovedStudio(known);
+    // Start the team's cloud only when this device was told to (a new owner account, or "Start it here").
+    if ((await getLocal<string>('createWs', '')) !== cfg.ws) {
+      setSyncStatus({ missingWs: cfg.ws });
+      throw new Error(
+        `There’s no studio called “${cfg.ws}” in this Firebase project. If your studio already syncs from another device, use its team name (on that device: Settings → Cloud sync) or the team’s sign-in link. If this is the studio’s very first device, choose “Start the studio’s cloud here”.`,
+      );
+    }
+  }
   // A refused read means the workspace exists and this login has no access (a renewed or paused one), not a new studio.
   if (ws && !ws.exists() && setupDone && ownerId) {
     // First connection from the owner's device: create the team's workspace.
@@ -357,6 +437,13 @@ async function onUser(user: User | null) {
     await withTimeout(connectUser(user, seq), 'Connecting to the team');
   } catch (e) {
     if (seq !== userSeq) return;
+    // The owner's studio is under another team name: this device moves there (and starts over from it).
+    if (e instanceof MovedStudio && cfg) {
+      setSyncStatus({ state: 'syncing', message: e.message, missingWs: null });
+      const next: CloudConfig = { ...cfg, ws: e.ws };
+      window.setTimeout(() => void connectCloud(next), 0);
+      return;
+    }
     // Never left on "busy" with no reason: say what went wrong (Sync now tries again).
     setSyncStatus({ state: 'error', message: friendlyError(e) });
     // Stuck rather than refused: try again in a minute.
@@ -384,13 +471,19 @@ async function connectUser(user: User, seq: number) {
     return;
   }
   access = a;
+  // Joining the team on this device for the first time (a new phone, or one set up on its own before):
+  // the team's copy of settings and starter records wins over this device's (see takesTeamCopy).
+  const { cfg: c } = need();
+  const joinKey = `joined:${c.firebase.projectId}/${c.ws}`;
+  const joining = !(await getLocal<boolean>(joinKey, false)) && Object.keys(lastPull).length === 0;
   if (a.role !== 'owner') {
     if (a.memberId) await setLocal('currentMemberId', a.memberId);
     await setLocal('setupDone', true);
-  } else if (a.memberId && !(await getLocal<string | null>('currentMemberId', null))) {
-    // The owner signing in on a new device: this device is theirs.
+  } else if (a.memberId && (joining || !(await getLocal<string | null>('currentMemberId', null)))) {
+    // The owner signing in on a new device: this device is theirs (not an owner a setup here made).
     await setLocal('currentMemberId', a.memberId);
   }
+  if (a.role === 'owner') void recordStudio(user.uid);
   // A new role or person on this device reads everything again from the start.
   const who = `${a.role}:${a.memberId ?? ''}`;
   if ((await getLocal<string>('lastPullFor', '')) !== who) {
@@ -400,8 +493,8 @@ async function connectUser(user: User, seq: number) {
   }
   if (a.role === 'designer') await purgeForDesigner(a.memberId);
   if (seq !== userSeq) return;
-  setSyncStatus({ access: a, message: 'Syncing…', refused: 0, userEmail: a.email ?? user.email });
-  startListeners(a);
+  setSyncStatus({ access: a, message: joining ? 'Downloading the team’s data…' : 'Syncing…', refused: 0, userEmail: a.email ?? user.email, missingWs: null });
+  void openUploads(startListeners(a, joining), a, joining, joinKey);
   // Owner and managers: answers and signatures from client links come in live.
   if (a.role !== 'designer') {
     const gen = ++listenerGen;
@@ -426,6 +519,48 @@ async function connectUser(user: User, seq: number) {
   schedulePush(200);
 }
 
+/** Bumped when listeners stop, so a download that finishes after a sign-out never opens uploads. */
+let gateGen = 0;
+
+/**
+ * Uploads start once the team's copy is on this device. A device that was
+ * already in the team waits at most a minute (then newer-wins is safe
+ * anyway); a device joining waits for the whole download, so its starter
+ * prices and templates never go up over the team's.
+ */
+async function openUploads(firstAnswers: Promise<void>, a: CloudAccess, joining: boolean, joinKey: string) {
+  const gen = gateGen;
+  const slow = window.setTimeout(() => {
+    if (gen !== gateGen || pushReady) return;
+    if (joining) setSyncStatus({ state: 'syncing', message: 'Still downloading the team’s data. Changes made on this device wait on it until that’s done.' });
+    else {
+      pushReady = true;
+      schedulePush(0);
+    }
+  }, STUCK_MS);
+  await firstAnswers;
+  window.clearTimeout(slow);
+  if (gen !== gateGen) return;
+  await setLocal(joinKey, true);
+  if (joining) await dropSetupOwner(a);
+  if (gen !== gateGen) return;
+  pushReady = true;
+  schedulePush(0);
+}
+
+/**
+ * A device set up on its own before it joined made its own owner. The team's
+ * list has the real people, and that extra owner never reached the cloud, so
+ * it goes (only from this device).
+ */
+async function dropSetupOwner(a: CloudAccess) {
+  if (!a.memberId) return;
+  const setupOwner = await getLocal<string | null>('setupOwnerId', null);
+  const extra = (await db.members.where('appRole').equals('owner').toArray()).filter((m) => m.id !== a.memberId && m._sync === 1 && (m.id === setupOwner || m._dev === currentDevice()));
+  if (extra.length) await db.members.bulkDelete(extra.map((m) => m.id));
+  await setLocal('setupOwnerId', null);
+}
+
 async function countPending(): Promise<number> {
   let n = 0;
   for (const t of SYNCED_TABLES) n += await syncedTable(t).where('_sync').equals(1).count();
@@ -445,65 +580,89 @@ async function purgeForDesigner(memberId: string | null) {
   await db.settings.filter((r) => !keep.has(r.id)).delete();
 }
 
-function startListeners(a: CloudAccess) {
+function startListeners(a: CloudAccess, joining: boolean): Promise<void> {
   const { fs, cfg } = need();
+  const firsts: Promise<void>[] = [];
+  /**
+   * Listen, and note when the server's first answer has been applied here (an answer from the
+   * empty cache doesn't count). Until then a joining device takes the team's copy (`first`).
+   */
+  function watch<S extends { metadata: SnapshotMetadata }>(
+    subscribe: (next: (s: S) => void, fail: (e: FirestoreError) => void) => Unsubscribe,
+    apply: (s: S, first: boolean) => unknown,
+    fail?: (e: FirestoreError) => void,
+  ) {
+    let settled = false;
+    let done = () => {};
+    firsts.push(new Promise<void>((r) => (done = r)));
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      done();
+    };
+    listeners.push(
+      subscribe(
+        (s) => {
+          const fromServer = !s.metadata.fromCache;
+          void Promise.resolve()
+            .then(() => apply(s, joining && !settled))
+            .catch((e) => console.warn('Sync: couldn’t save what came from the team', e))
+            .finally(() => fromServer && settle());
+        },
+        (e) => {
+          fail?.(e);
+          settle();
+        },
+      ),
+    );
+  }
+  const live = { includeMetadataChanges: true };
+  const changed = (snap: QuerySnapshot) => snap.docChanges().filter((c) => c.type !== 'removed').map((c) => ({ id: c.doc.id, data: c.doc.data() }));
   const tables = (READ[a.role] ?? []).filter((t) => a.role !== 'designer' || !OWN_ROWS.includes(t));
   for (const t of tables) {
-    const col = collection(fs, 'camp', cfg.ws, `t_${t}`);
-    const q = query(col, where('_srv', '>=', Timestamp.fromMillis(lastPull[t] ?? 0)));
-    listeners.push(
-      onSnapshot(
-        q,
-        (snap) => void applyRemote(t, snap.docChanges().filter((c) => c.type !== 'removed').map((c) => ({ id: c.doc.id, data: c.doc.data() }))),
-        (err) => setSyncStatus({ state: 'error', message: `${friendlyError(err)} (${t})` }),
-      ),
+    const q = query(collection(fs, 'camp', cfg.ws, `t_${t}`), where('_srv', '>=', Timestamp.fromMillis(lastPull[t] ?? 0)));
+    watch<QuerySnapshot>(
+      (next, fail) => onSnapshot(q, live, next, fail),
+      (snap, first) => applyRemote(t, changed(snap), t, first),
+      (err) => setSyncStatus({ state: 'error', message: `${friendlyError(err)} (${t})` }),
     );
   }
   // A designer's own pay: only rows with their memberId (the rules allow nothing else).
   if (a.role === 'designer' && a.memberId) {
     for (const t of ['earnings', 'payouts'] as const) {
       const q = query(collection(fs, 'camp', cfg.ws, `t_${t}`), where('memberId', '==', a.memberId));
-      listeners.push(
-        onSnapshot(
-          q,
-          (snap) => {
-            const changes = snap.docChanges();
-            void applyRemote(t, changes.filter((c) => c.type !== 'removed').map((c) => ({ id: c.doc.id, data: c.doc.data() })), null);
-            const gone = changes.filter((c) => c.type === 'removed').map((c) => c.doc.id);
-            if (gone.length) void syncedTable(t).bulkDelete(gone);
-          },
-          () => undefined,
-        ),
+      watch<QuerySnapshot>(
+        (next, fail) => onSnapshot(q, live, next, fail),
+        async (snap, first) => {
+          await applyRemote(t, changed(snap), null, first);
+          const gone = snap.docChanges().filter((c) => c.type === 'removed').map((c) => c.doc.id);
+          if (gone.length) await syncedTable(t).bulkDelete(gone);
+        },
       );
     }
-    listeners.push(
-      onSnapshot(
-        doc(fs, 'camp', cfg.ws, 't_payoutAccounts', a.memberId),
-        (d) => d.exists() && void applyRemote('payoutAccounts', [{ id: d.id, data: d.data() }], null),
-        () => undefined,
-      ),
+    const ref = doc(fs, 'camp', cfg.ws, 't_payoutAccounts', a.memberId);
+    watch<DocumentSnapshot>(
+      (next, fail) => onSnapshot(ref, live, next, fail),
+      (d, first) => d.exists() && applyRemote('payoutAccounts', [{ id: d.id, data: d.data() }], null, first),
     );
   }
   if (a.role === 'owner') {
-    const col = collection(fs, 'camp', cfg.ws, 't_settings');
-    listeners.push(
-      onSnapshot(
-        query(col, where('_srv', '>=', Timestamp.fromMillis(lastPull.settings ?? 0))),
-        (snap) => void applyRemote('settings', snap.docChanges().filter((c) => c.type !== 'removed').map((c) => ({ id: c.doc.id, data: c.doc.data() }))),
-        (err) => setSyncStatus({ state: 'error', message: friendlyError(err) }),
-      ),
+    const q = query(collection(fs, 'camp', cfg.ws, 't_settings'), where('_srv', '>=', Timestamp.fromMillis(lastPull.settings ?? 0)));
+    watch<QuerySnapshot>(
+      (next, fail) => onSnapshot(q, live, next, fail),
+      (snap, first) => applyRemote('settings', changed(snap), 'settings', first),
+      (err) => setSyncStatus({ state: 'error', message: friendlyError(err) }),
     );
   } else {
     for (const key of SETTINGS_READ[a.role] ?? []) {
-      listeners.push(
-        onSnapshot(
-          doc(fs, 'camp', cfg.ws, 't_settings', key),
-          (d) => d.exists() && void applyRemote('settings', [{ id: d.id, data: d.data() }], null),
-          () => undefined,
-        ),
+      const ref = doc(fs, 'camp', cfg.ws, 't_settings', key);
+      watch<DocumentSnapshot>(
+        (next, fail) => onSnapshot(ref, live, next, fail),
+        (d, first) => d.exists() && applyRemote('settings', [{ id: d.id, data: d.data() }], null, first),
       );
     }
   }
+  return Promise.all(firsts).then(() => undefined);
 }
 
 let persistTimer: number | null = null;
@@ -516,7 +675,21 @@ function persistLastPull() {
  * Apply records from the cloud. `pullKey` is the bookmark to advance; single-doc
  * and filtered listeners pass null so they never move a full listener's bookmark.
  */
-async function applyRemote(table: SyncedTableName, docs: { id: string; data: Record<string, unknown> }[], pullKey: SyncedTableName | null = table) {
+/** Starter records with fixed ids (the shipped price list, contract templates, caption blocks), the same on every device. */
+const STARTER_TABLES: readonly SyncedTableName[] = ['packages', 'contractTemplates', 'snippets'];
+
+/**
+ * Joining the team: the team's settings, and its copy of any starter record this device never
+ * changed (setup or the catalog made it here), replace this device's, even when this device's
+ * copy looks newer. Records only this device has, and everything else, follow newer-wins.
+ */
+function takesTeamCopy(table: SyncedTableName, local: Syncable | undefined): boolean {
+  if (!local) return true;
+  if (table === 'settings') return true;
+  return STARTER_TABLES.includes(table) && (isSeeded(local) || local.createdAt === local.updatedAt);
+}
+
+async function applyRemote(table: SyncedTableName, docs: { id: string; data: Record<string, unknown> }[], pullKey: SyncedTableName | null = table, joining = false) {
   if (!docs.length) return;
   let maxSrv = pullKey ? (lastPull[pullKey] ?? 0) : 0;
   const incoming: Syncable[] = docs.map(({ id, data }) => {
@@ -529,7 +702,7 @@ async function applyRemote(table: SyncedTableName, docs: { id: string; data: Rec
   let changed: Syncable[] = [];
   await db.transaction('rw', t, async () => {
     const locals = (await t.bulkGet(incoming.map((r) => r.id))) as (Syncable | undefined)[];
-    const put = incoming.filter((r, i) => isNewer(r, locals[i])).map((r) => ({ ...r, _sync: 0 as const }));
+    const put = incoming.filter((r, i) => isNewer(r, locals[i]) || (joining && takesTeamCopy(table, locals[i]))).map((r) => ({ ...r, _sync: 0 as const }));
     if (put.length) await t.bulkPut(put);
     changed = put;
   });
@@ -635,7 +808,8 @@ export function schedulePush(delay = 0) {
 }
 
 async function push() {
-  if (!access || !auth?.currentUser) return;
+  // Not before this device has the team's copy (see pushReady).
+  if (!access || !auth?.currentUser || !pushReady) return;
   if (pushing) {
     again = true;
     return;
