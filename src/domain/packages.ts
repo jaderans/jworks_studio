@@ -119,6 +119,47 @@ const PARTNER = 'Printed by a partner shop: confirm their current rate before qu
 /** The POS sticker printing rate card (JoshWorks Sticker Printing · Rates 2026). */
 const POS_RATES = 'Same as the POS sticker printing rate card. Minimum 3 sheets.';
 
+/** Button pins, Sticker & Pins rate card 2026: five bands by the pins of one size in the order; at least 10 of a design. */
+const PIN_BANDS: [string, number[]][] = [
+  ['58', [35, 32, 29, 27, 25]],
+  ['44', [30, 27, 24, 22, 20]],
+  ['32', [25, 22, 19, 17, 15]],
+];
+const PIN_BAND_NAMES = ['10–19 pcs', '20–50 pcs', '51–100 pcs', '101–250 pcs', '251+ pcs'];
+const pinRows = (category: string): CatalogSeed[] =>
+  PIN_BANDS.flatMap(([mm, prices]) =>
+    prices.map((price, i) =>
+      item(category, 'merch', `Button pins ${mm} mm (${PIN_BAND_NAMES[i]})`, price, {
+        unit: 'piece',
+        turnaround: i < 3 ? '2–4 days' : '3–5 days',
+        includes: 'Printed insert under a clear mylar top; Metal shell, safety-pin back; Matte or glossy',
+        ...(i === 0 ? { notes: 'At least 10 of each design. The band is set by every pin of one size in the order: 60 pins across four designs pay the 51–100 rate.' } : {}),
+      }),
+    ),
+  );
+/** Art prints, Sticker & Pins rate card 2026 (the most asked sizes; all nine are in Production → general printing). */
+const ART_ROWS: [string, number, number, number][] = [
+  ['4R (4 × 6 in)', 16, 22, 15],
+  ['5R (5 × 7 in)', 22, 30, 12],
+  ['A5', 32, 44, 10],
+  ['A4', 55, 75, 5],
+];
+const artRows = (category: string): CatalogSeed[] =>
+  ART_ROWS.flatMap(([size, standard, premium, min]) => [
+    item(category, 'merch', `Art prints ${size}, standard`, standard, {
+      unit: 'piece',
+      turnaround: '2–3 days',
+      includes: '250 gsm matte cardstock, non-laminated; Trimmed to size',
+      notes: `At least ${min} of this size in one order, designs mixed (2 or more of each). Back to back: 2× the rate.`,
+    }),
+    item(category, 'merch', `Art prints ${size}, premium laminated`, premium, {
+      unit: 'piece',
+      turnaround: '2–3 days',
+      includes: '250 gsm cardstock, laminated matte or glossy; Trimmed to size',
+      notes: `At least ${min} of this size in one order. Textured stock costs about the same.`,
+    }),
+  ]);
+
 export const SEED_PACKAGES: CatalogSeed[] = [
   // ----- Branding (contract set v1.0) -----
   item(B, 'branding', 'Budget Logo', 2450, { student: 1800, revisions: 2, turnaround: '7–14 days', includes: '2 logo concepts; Primary logo only; Typography selection; PNG files' }),
@@ -449,28 +490,28 @@ export const SEED_PACKAGES: CatalogSeed[] = [
     turnaround: '7–10 days',
     tagline: 'Your first sticker sheets, designed and printed.',
     includes: '2 small sticker designs; 15 A4 sticker sheets, premium matte or glossy, die cut; Layout on the sheets to fit the most; 2 revisions per design, not transferable between designs; A printed proof photo before the run',
-    notes: 'Items on the price list: ₱1,522.50 (15 sheets with the 5% volume discount).',
+    notes: 'Items on the price list: ₱1,530 (15 sheets at 5% off the sheet price: ₱76 a sheet + ₱10 die cut).',
   }),
   item(STICK_PKG, 'stickers', 'Sticker & Pin Pack', 3200, {
     revisions: 2,
     turnaround: '7–10 days',
     tagline: 'Stickers and button pins from the same designs.',
     includes: '3 detailed designs, each usable as a sticker and a pin; 20 A4 sticker sheets, premium matte or glossy, die cut; 30 button pins, 58 mm; 2 revisions per design, not transferable between designs; A printed proof photo before the run',
-    notes: 'Items on the price list: ₱3,442 (20 sheets with the 6% volume discount).',
+    notes: 'Items on the price list: ₱3,300 (20 sheets at 10% off the sheet price, pins at the 20–50 rate).',
   }),
   item(STICK_PKG, 'stickers', 'Org Merch Kit', 6000, {
     revisions: 2,
     turnaround: '10–14 days',
     tagline: 'For an org’s fair, recruitment or anniversary.',
     includes: '5 detailed designs for stickers and pins; 30 A4 sticker sheets, premium matte or glossy, die cut; 50 button pins, 58 mm; 1 bookmark design and 100 bookmarks, 2 × 6 in; 2 revisions per design, not transferable between designs; A printed proof photo before the run',
-    notes: 'Items on the price list: ₱6,684 (30 sheets with the 8% volume discount).',
+    notes: 'Items on the price list: ₱6,390 (30 sheets at 15% off the sheet price, pins at the 20–50 rate).',
   }),
   item(STICK_PKG, 'stickers', 'Merch Booth Kit', 9900, {
     revisions: 2,
     turnaround: '14–21 days',
     tagline: 'Stock for a booth or a fan event, packed and ready to sell.',
-    includes: '10 detailed designs for stickers and pins; 50 A4 sticker sheets, premium matte or glossy, die cut; 100 button pins, 58 mm (bulk price); 100 photocards and 100 bookmarks, with 1 design each; 50 packs: backing card + sleeve; 2 revisions per design, not transferable between designs; A printed proof photo before the run',
-    notes: 'Items on the price list: ₱11,395 (50 sheets with the 15% volume discount, pins at the bulk price).',
+    includes: '10 detailed designs for stickers and pins; 50 A4 sticker sheets, premium matte or glossy, die cut; 100 button pins, 58 mm (51–100 rate); 100 photocards and 100 bookmarks, with 1 design each; 50 packs: backing card + sleeve; 2 revisions per design, not transferable between designs; A printed proof photo before the run',
+    notes: 'Items on the price list: ₱11,470 (50 sheets at 25% off the sheet price, pins at the 51–100 rate).',
   }),
   // Design: a pin design costs the same as a sticker design (the sticker illustration rate card).
   item(STICK, 'stickers', 'Sticker or pin design: small / simple', 130, { unit: 'piece', includes: 'One subject, flat colors, little or no lettering' }),
@@ -486,16 +527,12 @@ export const SEED_PACKAGES: CatalogSeed[] = [
   item(STICK, 'other', 'Photocard design', 120, { revisions: 2, turnaround: '2–3 days' }),
   item(STICK, 'other', 'Postcard or greeting card design', 300, { revisions: 2, turnaround: '2–3 days' }),
   item(STICK, 'other', 'Thank-you card, insert or hang tag design', 200, { revisions: 2, turnaround: '2–3 days' }),
-  // Printing, from the Printing page's price lists.
-  item(STICK, 'stickers', 'Sticker sheet A4: premium matte or glossy', 80, { unit: 'piece', turnaround: '4–7 days', includes: 'One A4 sheet; Kiss cut', notes: 'Sticker rate card: ₱50–₱100 a sheet by material. Minimum 3 sheets; 5% off from 15 sheets, up to 15% from 50.' }),
+  // Printing, from Production's price lists.
+  item(STICK, 'stickers', 'Sticker sheet A4: premium matte or glossy', 80, { unit: 'piece', turnaround: '4–7 days', includes: 'One A4 sheet; Kiss cut', notes: 'Sticker rate card: ₱50–₱100 a sheet by material. Minimum 3 sheets; 5% off the sheet price from 15 sheets, up to 25% from 50; cuts stay full price.' }),
   addon(STICK, 'Die cut (per A4 sheet)', 10, { unit: 'piece' }),
   addon(STICK, 'Peel-off cut (per A4 sheet)', 17, { unit: 'piece' }),
-  item(STICK, 'merch', 'Button pin 58 mm (min. 10)', 35, { unit: 'piece', turnaround: '2–4 days', notes: '₱25 each from 100.' }),
-  item(STICK, 'merch', 'Button pin 44 mm (min. 10)', 30, { unit: 'piece', turnaround: '2–4 days', notes: '₱20 each from 100.' }),
-  item(STICK, 'merch', 'Button pin 32 mm (min. 10)', 25, { unit: 'piece', turnaround: '2–4 days', notes: '₱15 each from 100.' }),
-  item(STICK, 'merch', 'Button pin 58 mm, bulk (100 or more)', 25, { unit: 'piece', turnaround: '3–5 days' }),
-  item(STICK, 'merch', 'Button pin 44 mm, bulk (100 or more)', 20, { unit: 'piece', turnaround: '3–5 days' }),
-  item(STICK, 'merch', 'Button pin 32 mm, bulk (100 or more)', 15, { unit: 'piece', turnaround: '3–5 days' }),
+  ...pinRows(STICK),
+  ...artRows(STICK),
   item(STICK, 'other', 'Business cards, full color', 7.5, { unit: 'piece', turnaround: '1–3 days', notes: 'Both sides +₱2.50; laminated +₱2.50.' }),
   item(STICK, 'other', 'Bookmarks 2 × 6 in', 12, { unit: 'piece', turnaround: '1–3 days', notes: 'Laminated +₱5; tassel or ribbon +₱5.' }),
   item(STICK, 'other', 'Photocards 2.1 × 3.4 in', 10, { unit: 'piece', turnaround: '1–3 days', notes: 'Both sides +₱5; laminated +₱5.' }),
@@ -578,12 +615,7 @@ export const SEED_PACKAGES: CatalogSeed[] = [
   addon(MERCH, 'Tarpaulin rush (within 24 hours)', 200),
 
   // ----- Merch production (made by JoshWorks or its partners; per piece, by quantity; design is separate) -----
-  item(MAKE, 'merch', 'Button pins 58 mm (10–99 pcs)', 35, { unit: 'piece', turnaround: '2–4 days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
-  item(MAKE, 'merch', 'Button pins 58 mm (100+ pcs)', 25, { unit: 'piece', turnaround: '3–5 days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
-  item(MAKE, 'merch', 'Button pins 44 mm (10–99 pcs)', 30, { unit: 'piece', turnaround: '2–4 days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
-  item(MAKE, 'merch', 'Button pins 44 mm (100+ pcs)', 20, { unit: 'piece', turnaround: '3–5 days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
-  item(MAKE, 'merch', 'Button pins 32 mm (10–99 pcs)', 25, { unit: 'piece', turnaround: '2–4 days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
-  item(MAKE, 'merch', 'Button pins 32 mm (100+ pcs)', 15, { unit: 'piece', turnaround: '3–5 days', includes: 'Full-color print; Glossy or matte; Safety-pin back' }),
+  ...pinRows(MAKE),
   item(MAKE, 'stickers', 'Sticker sheet A4: standard matte or glossy vinyl', 60, { unit: 'piece', turnaround: '4–7 days', includes: 'Waterproof vinyl; Kiss cut; About 15 stickers of 2 × 2 in a sheet', notes: POS_RATES }),
   item(MAKE, 'stickers', 'Sticker sheet A4: premium matte or glossy vinyl', 80, { unit: 'piece', turnaround: '4–7 days', includes: 'Thicker premium vinyl; Kiss cut', notes: POS_RATES }),
   item(MAKE, 'stickers', 'Sticker sheet A4: satin, glitter or prismatic', 85, { unit: 'piece', turnaround: '4–7 days', includes: 'Premium finish; Kiss cut', notes: POS_RATES }),
@@ -595,8 +627,7 @@ export const SEED_PACKAGES: CatalogSeed[] = [
   item(MAKE, 'merch', 'Ref magnets 2 × 3 in (50+ pcs)', 30, { unit: 'piece', turnaround: '5–7 days', includes: 'Full-color print; Flexible magnet' }),
   item(MAKE, 'merch', 'Bookmarks 2 × 6 in, laminated (50+ pcs)', 18, { unit: 'piece', turnaround: '3–5 days', includes: 'Full color, both sides; Matte or glossy laminate' }),
   item(MAKE, 'merch', 'Postcards 4 × 6 in (20+ pcs)', 25, { unit: 'piece', turnaround: '3–5 days', includes: 'Full color on 300 gsm card' }),
-  item(MAKE, 'merch', 'Art prints A5', 50, { unit: 'piece', turnaround: '2–3 days', includes: 'Full color on matte or glossy card' }),
-  item(MAKE, 'merch', 'Art prints A4', 80, { unit: 'piece', turnaround: '2–3 days', includes: 'Full color on matte or glossy card' }),
+  ...artRows(MAKE),
   addon(MAKE, 'Pin back upgrade: magnet, keychain, mirror or bottle opener', 15, { unit: 'piece' }),
   addon(MAKE, 'Individual packing: backing card + sleeve (from)', 12, { unit: 'piece', notes: 'POS rate card: small ₱11–14, medium ₱13–16, large ₱16–19; full packs ₱17–27.' }),
   addon(MAKE, 'Physical sample before the full run (from)', 200),
@@ -709,7 +740,7 @@ export const SEED_PACKAGES: CatalogSeed[] = [
 
   // ----- Printing (sticker labels from the POS rate card; the rest by partner shops) -----
   item(PRINT, 'stickers', 'Sticker labels A4: label paper, matte or glossy (food labels)', 60, { unit: 'piece', turnaround: '4–7 days', includes: 'One A4 sheet; Kiss cut', notes: POS_RATES }),
-  item(PRINT, 'stickers', 'Sticker labels A4: waterproof vinyl', 60, { unit: 'piece', turnaround: '4–7 days', includes: 'One A4 sheet; Kiss cut', notes: POS_RATES }),
+  item(PRINT, 'stickers', 'Sticker labels A4: waterproof vinyl', 80, { unit: 'piece', turnaround: '4–7 days', includes: 'One A4 sheet; Kiss cut', notes: POS_RATES }),
   item(PRINT, 'stickers', 'Sticker labels A4: kraft paper (no white ink)', 50, { unit: 'piece', turnaround: '4–7 days', includes: 'One A4 sheet; Kiss cut', notes: POS_RATES }),
   item(PRINT, 'stickers', 'Sticker labels A4: transparent (clear)', 100, { unit: 'piece', turnaround: '4–7 days', includes: 'One A4 sheet; Kiss cut', notes: POS_RATES }),
   addon(PRINT, 'Die-cut labels (per A4 sheet)', 10, { unit: 'piece', notes: POS_RATES }),
@@ -983,8 +1014,11 @@ export const SEED_PACKAGES: CatalogSeed[] = [
  *     patches made to order), and the print media packages hold only what the studio designs and prints.
  * 8 = December 2026: button pins made to order match the sticker & pin contract (from 10 pins at ₱35, ₱30
  *     and ₱25; ₱25, ₱20 and ₱15 each from 100), and the 25 mm size is retired.
+ * 9 = December 2026, the Sticker & Pins rate card 2026: button pins in five bands by the pins of one size
+ *     (₱35 → ₱25 for 58 mm), art prints by size and stock, waterproof vinyl labels ₱80, the sheet discount
+ *     at 5–25% off the sheet price, and the sticker & pin package totals worked out again.
  */
-export const CATALOG_VERSION = 8;
+export const CATALOG_VERSION = 9;
 
 /**
  * Prices changed by a catalog version. A device takes the new price only where the old one is still in
@@ -1018,6 +1052,8 @@ export const PRICE_CHANGES: { version: number; id: string; field?: 'price' | 'st
     ['44', 22, 20],
     ['32', 18, 15],
   ] as const).map(([mm, from, to]) => ({ version: 8, id: `cat-merch-production-button-pins-${mm}-mm-100-pcs`, from: toCents(from), to: toCents(to) })),
+  // Version 9: waterproof vinyl labels at the rate card's ₱80.
+  { version: 9, id: 'cat-printing-sticker-labels-a4-waterproof-vinyl', from: toCents(60), to: toCents(80) },
 ];
 
 /** The id an item of the price list gets from its section and name. */
@@ -1072,6 +1108,15 @@ export const RETIRED: { version: number; ids: string[] }[] = [
     version: 8,
     ids: ['Button pins 58 mm (20–99 pcs)', 'Button pins 44 mm (20–99 pcs)', 'Button pins 32 mm (20–99 pcs)', 'Button pins 25 mm (20–99 pcs)', 'Button pins 25 mm (100+ pcs)'].map((n) => idOf(MAKE, n)),
   },
+  {
+    // The pin rows of two price bands give way to the rate card's five; the two art print rows to its sizes and stocks.
+    version: 9,
+    ids: [
+      ...['58', '44', '32'].flatMap((mm) => [`Button pin ${mm} mm (min. 10)`, `Button pin ${mm} mm, bulk (100 or more)`]).map((n) => idOf(STICK, n)),
+      ...['58', '44', '32'].flatMap((mm) => [`Button pins ${mm} mm (10–99 pcs)`, `Button pins ${mm} mm (100+ pcs)`]).map((n) => idOf(MAKE, n)),
+      ...['Art prints A5', 'Art prints A4'].map((n) => idOf(MAKE, n)),
+    ],
+  },
 ];
 
 /** The print media packages as versions 5 and 6 shipped them, with tarpaulins, signage and roll-up banners. */
@@ -1109,6 +1154,26 @@ export const PACKAGE_CHANGES: { version: number; id: string; field: 'includes' |
   }),
   // Version 8: bulk button pins are ready as fast as in the sticker & pin contract.
   ...['58', '44', '32'].map((mm) => ({ version: 8, id: idOf(MAKE, `Button pins ${mm} mm (100+ pcs)`), field: 'turnaround' as const, from: '5–7 working days', to: '3–5 days' })),
+  // Version 9: the sticker & pin packages and the sheet note at the rate card's discounts and pin bands.
+  ...(
+    [
+      ['Sticker Starter', 'notes', 'Items on the price list: ₱1,522.50 (15 sheets with the 5% volume discount).'],
+      ['Sticker & Pin Pack', 'notes', 'Items on the price list: ₱3,442 (20 sheets with the 6% volume discount).'],
+      ['Org Merch Kit', 'notes', 'Items on the price list: ₱6,684 (30 sheets with the 8% volume discount).'],
+      ['Merch Booth Kit', 'notes', 'Items on the price list: ₱11,395 (50 sheets with the 15% volume discount, pins at the bulk price).'],
+    ] as const
+  ).map(([name, field, from]) => {
+    const now = SEED_PACKAGES.find((p) => p.id === idOf(STICK_PKG, name))!;
+    return { version: 9, id: now.id, field, from, to: now[field] };
+  }),
+  (() => {
+    const now = SEED_PACKAGES.find((p) => p.id === idOf(STICK_PKG, 'Merch Booth Kit'))!;
+    return { version: 9, id: now.id, field: 'includes' as const, from: now.includes.map((x) => x.replace('(51–100 rate)', '(bulk price)')), to: now.includes };
+  })(),
+  (() => {
+    const now = SEED_PACKAGES.find((p) => p.id === idOf(STICK, 'Sticker sheet A4: premium matte or glossy'))!;
+    return { version: 9, id: now.id, field: 'notes' as const, from: 'Sticker rate card: ₱50–₱100 a sheet by material. Minimum 3 sheets; 5% off from 15 sheets, up to 15% from 50.', to: now.notes };
+  })(),
 ];
 
 /** Categories in price-list order. */

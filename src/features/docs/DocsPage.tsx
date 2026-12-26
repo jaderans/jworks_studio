@@ -17,6 +17,7 @@ import { peso } from '../../lib/money';
 import { PackageDialog, Rates } from '../packages/PackagesPage';
 import { QuotesTab } from './QuotesTab';
 import { ContractsTab } from './ContractsTab';
+import { AgreementsTab } from '../agreements/AgreementsTab';
 import { CatalogBanner } from './CatalogBanner';
 import { ContractBuilder } from './ContractBuilder';
 import { RateCardDialog } from './RateCardDialog';
@@ -41,6 +42,7 @@ export default function DocsPage() {
         <Route index element={<Navigate to="quotes" replace />} />
         <Route path="quotes" element={<QuotesTab />} />
         <Route path="contracts" element={<ContractsTab />} />
+        <Route path="agreements" element={<AgreementsTab />} />
         <Route path="prices" element={<Prices />} />
         <Route path="templates" element={<Templates />} />
         <Route

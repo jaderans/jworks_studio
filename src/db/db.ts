@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type {
-  AuditEntry, Campaign, Chat, Client, Comment, Contract, ContractTemplate, Earning, Expense, Funnel, Hook, Idea, Invoice, Job, JobMoney, JobProgress, LocalRow,
+  Agreement, AuditEntry, Campaign, Chat, Client, Comment, Contract, ContractTemplate, Earning, Expense, Funnel, Hook, Idea, Invoice, Job, JobMoney, JobProgress, LocalRow,
   Member, Metric, Package, Payment, Payout, PayoutAccount, Post, Proposal, SettingRow, Snippet, Trend, TrendReport,
 } from './types';
 
@@ -37,6 +37,7 @@ export class CampDB extends Dexie {
   invoices!: Table<Invoice, string>;
   expenses!: Table<Expense, string>;
   contractTemplates!: Table<ContractTemplate, string>;
+  agreements!: Table<Agreement, string>;
   // Device-only tables (never synced)
   local!: Table<LocalRow, string>;
   chats!: Table<Chat, string>;
@@ -77,6 +78,10 @@ export class CampDB extends Dexie {
       expenses: 'id, date, updatedAt, _sync',
       contractTemplates: 'id, updatedAt, _sync',
     });
+    // Agreements with temporary designers, artists and partner organizations.
+    this.version(3).stores({
+      agreements: 'id, kind, memberId, status, updatedAt, _sync',
+    });
   }
 }
 
@@ -86,13 +91,13 @@ export const db = new CampDB();
 export const SYNCED_TABLES = [
   'settings', 'members', 'clients', 'packages', 'campaigns', 'funnels', 'ideas', 'snippets', 'posts', 'comments',
   'trends', 'hooks', 'reports', 'metrics', 'proposals', 'contracts', 'audit',
-  'contractTemplates', 'jobs', 'jobProgress', 'jobMoney', 'payments', 'earnings', 'payouts', 'payoutAccounts', 'invoices', 'expenses',
+  'contractTemplates', 'jobs', 'jobProgress', 'jobMoney', 'payments', 'earnings', 'payouts', 'payoutAccounts', 'invoices', 'expenses', 'agreements',
 ] as const;
 export type SyncedTableName = (typeof SYNCED_TABLES)[number];
 
 /** Money and legal documents: only the owner and managers receive them. */
 export const MANAGER_TABLES: readonly SyncedTableName[] = [
-  'packages', 'proposals', 'contracts', 'contractTemplates', 'jobMoney', 'payments', 'invoices', 'expenses',
+  'packages', 'proposals', 'contracts', 'contractTemplates', 'jobMoney', 'payments', 'invoices', 'expenses', 'agreements',
 ];
 
 /** Designers receive only their own rows of these (filtered by memberId). */

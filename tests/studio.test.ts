@@ -16,7 +16,7 @@ import { SEED_TEMPLATES, STANDARD_TERMS, TEMPLATE_CHANGES } from '../src/domain/
 import { JOB_TYPES, typeFromTracker } from '../src/domain/jobs';
 import { CLIENT_KINDS, normalizeStage } from '../src/domain/clients';
 import { docTotals } from '../src/domain/pricing';
-import { DEFAULT_PRINT_SHOP } from '../src/domain/print';
+import { DEFAULT_PRINT_SHOP, bandsOf } from '../src/domain/print';
 import { runSetup } from '../src/services/setup';
 import { applyTracker, previewTracker, DEFAULT_TRACKER_OPTIONS } from '../src/services/importTracker';
 import { newJob } from '../src/services/jobs';
@@ -191,7 +191,13 @@ describe('price list and contract templates', () => {
     expect([merch('Stickers: 2 designs (detailed)'), merch('Stickers: 5 designs (detailed)'), merch('Stickers: 10 designs (detailed)')]).toEqual([toCents(450), toCents(1100), toCents(2000)]);
     for (const p of SEED_PACKAGES.filter((x) => x.category === 'Design retainer' && x.kind !== 'addon')) expect(p, p.name).toMatchObject({ unit: 'month', minTermMonths: 3 });
     // What a catalog upgrade changes to is what a new install gets.
+    const retiredIds = new Set(RETIRED.flatMap((r) => r.ids));
     for (const c of PRICE_CHANGES) {
+      // A row a later version retired is off the list for new installs.
+      if (retiredIds.has(c.id)) {
+        expect(SEED_PACKAGES.some((p) => p.id === c.id), c.id).toBe(false);
+        continue;
+      }
       const field = c.field ?? 'price';
       expect(SEED_PACKAGES.find((p) => p.id === c.id)?.[field], `${c.id} ${field}`).toBe(PRICE_CHANGES.filter((x) => x.id === c.id && (x.field ?? 'price') === field).at(-1)!.to);
     }
@@ -265,8 +271,8 @@ describe('price list and contract templates', () => {
     // A pin design costs the same as a sticker design.
     expect([item('Sticker or pin design: small / simple')?.price, item('Sticker or pin design: detailed')?.price]).toEqual([toCents(130), toCents(250)]);
     expect(SEED_PACKAGES.find((p) => p.id === 'cat-merch-button-pin-simple')?.price).toBe(toCents(130));
-    expect(['58', '44', '32'].map((mm) => item(`Button pin ${mm} mm (min. 10)`)?.price)).toEqual([35, 30, 25].map(toCents));
-    expect(['58', '44', '32'].map((mm) => item(`Button pin ${mm} mm, bulk (100 or more)`)?.price)).toEqual([25, 20, 15].map(toCents));
+    expect(['58', '44', '32'].map((mm) => item(`Button pins ${mm} mm (10–19 pcs)`)?.price)).toEqual([35, 30, 25].map(toCents));
+    expect(['58', '44', '32'].map((mm) => item(`Button pins ${mm} mm (251+ pcs)`)?.price)).toEqual([25, 20, 15].map(toCents));
     for (const n of ['Bookmarks 2 × 6 in', 'Photocards 2.1 × 3.4 in', 'Postcards 4 × 6 in', 'Business cards, full color', 'Bookmark design']) expect(item(n), n).toBeTruthy();
 
     const tpl = (id: string) => SEED_TEMPLATES.find((t) => t.id === id)!;
@@ -279,12 +285,15 @@ describe('price list and contract templates', () => {
     expect(sticker).toMatchObject({ name: 'Stickers, Pins & Print Merch Agreement', frame: 'merch', categories: ['Sticker & pin packages', 'Stickers, pins & print merch', 'Add-ons', 'Ownership'] });
     const pay = sticker.sections.find((x) => x.id === 'payment')!;
     expect(pay.title).toBe('Payment, Minimums and Volume Discounts');
-    // The discount table starts at 15 sheets (not 10) and goes to 50; pins from 10, bulk from 100.
+    // The rate card's discount table starts at 15 sheets (not 10) and goes to 25% at 50; pins from 10 of a design, in five bands.
     expect(pay.body.split('\n').filter((l) => /^\d+(–\d+)? sheets|^50 sheets or more/.test(l))).toEqual([
-      '15–19 sheets: 5% off the sheets', '20–24 sheets: 6% off', '25–29 sheets: 7% off', '30–34 sheets: 8% off', '35–39 sheets: 9% off', '40–44 sheets: 10% off', '45–49 sheets: 12% off', '50 sheets or more: 15% off',
+      '15–19 sheets: 5% off the sheet price', '20–29 sheets: 10% off', '30–39 sheets: 15% off', '40–49 sheets: 20% off', '50 sheets or more: 25% off (bigger runs are quoted on request)',
     ]);
-    expect(pay.body).toMatch(/10 button pins/);
-    expect(pay.body).toMatch(/58 mm ₱35, 44 mm ₱30 and 32 mm ₱25 each; from 100 pins of one size, the bulk price is ₱25, ₱20 and ₱15/);
+    expect(pay.body).toMatch(/die cut \(₱10\) and peel-off cut \(₱17\) stay full price/);
+    expect(pay.body).toMatch(/10 button pins of each design/);
+    expect(pay.body).toMatch(/58 mm: 10–19 pcs ₱35 · 20–50 ₱32 · 51–100 ₱29 · 101–250 ₱27 · 251 and up ₱25/);
+    expect(pay.body).toMatch(/hold for 30 days/);
+    expect(sticker.holdDays).toBe(30);
     expect(JOB_TYPES).toContain('Social Media Ads');
     expect(typeFromTracker('FB ads')).toBe('Social Media Ads');
     expect(typeFromTracker('Boosted post')).toBe('Social Media Ads');
@@ -302,14 +311,15 @@ describe('price list and contract templates', () => {
     for (const p of SEED_PACKAGES.filter((x) => x.category === 'Printing' || x.category === 'Merch production')) expect(p.name, p.name).not.toMatch(gone);
     // What stays: sintra menu boards, sticker labels, paper prints; button pins, sticker sheets, magnets, bookmarks, postcards, art prints.
     const names = SEED_PACKAGES.map((p) => p.name);
-    for (const n of ['Sintra board menu board, 3 mm', 'Business cards, matte, 2 sides (min. 100)', 'Button pins 58 mm (10–99 pcs)', 'Ref magnets 2 × 3 in (50+ pcs)', 'Art prints A4', 'Signage or storefront', 'Roll-up banner or standee']) expect(names, n).toContain(n);
+    for (const n of ['Sintra board menu board, 3 mm', 'Business cards, matte, 2 sides (min. 100)', 'Button pins 58 mm (10–19 pcs)', 'Ref magnets 2 × 3 in (50+ pcs)', 'Art prints A4, standard', 'Signage or storefront', 'Roll-up banner or standee']) expect(names, n).toContain(n);
 
     // The print packages hold only what the studio designs and prints; devices take the new text where unedited.
     const kits = SEED_PACKAGES.filter((p) => p.category === 'Print media packages');
     for (const p of kits) expect(p.includes.join(' '), p.name).not.toMatch(/tarpaulin|storefront signage|roll-up|large format/i);
     expect(kits.find((p) => p.name === 'Storefront & Menu Kit')?.includes).toContain('Digital menu screen (TV)');
     expect(PACKAGE_CHANGES.filter((c) => c.version === 7)).toHaveLength(7);
-    for (const c of PACKAGE_CHANGES) {
+    const retiredRows = new Set(RETIRED.flatMap((r) => r.ids));
+    for (const c of PACKAGE_CHANGES.filter((x) => !retiredRows.has(x.id))) {
       const p = SEED_PACKAGES.find((x) => x.id === c.id)!;
       expect(p[c.field], `${c.id} ${c.field}`).toEqual(c.to);
       expect(c.from).not.toEqual(c.to);
@@ -324,27 +334,35 @@ describe('price list and contract templates', () => {
     expect(tpl('tpl-merch-production').tagline).toBe('Pins, stickers & paper merch, designed and made for you');
     expect(TEMPLATE_CHANGES.filter((c) => c.version === 7).map((c) => c.id + ' ' + c.field)).toHaveLength(10);
   });
-  it('prices button pins the same in merch production, the sticker & pin contract and general printing (version 8)', () => {
+  it('prices button pins the same in merch production, the sticker & pin contract and general printing (version 9)', () => {
     const find = (category: string, name: string) => SEED_PACKAGES.find((p) => p.category === category && p.name === name);
-    for (const [mm, each, bulk] of [['58', 35, 25], ['44', 30, 20], ['32', 25, 15]] as const) {
-      expect(find('Merch production', `Button pins ${mm} mm (10–99 pcs)`)).toMatchObject({ price: toCents(each), turnaround: '2–4 days' });
-      expect(find('Merch production', `Button pins ${mm} mm (100+ pcs)`)).toMatchObject({ price: toCents(bulk), turnaround: '3–5 days' });
-      expect(find('Stickers, pins & print merch', `Button pin ${mm} mm (min. 10)`)?.price).toBe(toCents(each));
-      expect(find('Stickers, pins & print merch', `Button pin ${mm} mm, bulk (100 or more)`)?.price).toBe(toCents(bulk));
+    const pins = DEFAULT_PRINT_SHOP.products.find((p) => p.key === 'button-pins')!;
+    const bands = ['10–19', '20–50', '51–100', '101–250', '251+'];
+    for (const mm of ['58', '44', '32']) {
+      const shop = bandsOf(pins, `${mm}mm`);
+      expect(shop.map((b) => b.label)).toEqual(bands);
+      bands.forEach((band, i) => {
+        for (const category of ['Merch production', 'Stickers, pins & print merch']) expect(find(category, `Button pins ${mm} mm (${band} pcs)`)?.price, `${category} ${mm} ${band}`).toBe(shop[i].price);
+      });
     }
-    // No 25 mm size and no 20-pin minimum anywhere.
-    expect(SEED_PACKAGES.filter((p) => /button pins? 25 mm|button pins .*20–99/i.test(p.name))).toEqual([]);
+    expect(bandsOf(pins, '58mm').map((b) => b.price)).toEqual([35, 32, 29, 27, 25].map(toCents));
+    expect(pins.minQty).toBe(10);
+    // No 25 mm size and none of the old two-band rows anywhere.
+    expect(SEED_PACKAGES.filter((p) => /button pins? 25 mm|button pins? .*(20–99|10–99|100\+|min\. 10|100 or more)/i.test(p.name))).toEqual([]);
     expect(RETIRED.find((r) => r.version === 8)?.ids).toEqual([
       'cat-merch-production-button-pins-58-mm-20-99-pcs', 'cat-merch-production-button-pins-44-mm-20-99-pcs', 'cat-merch-production-button-pins-32-mm-20-99-pcs',
       'cat-merch-production-button-pins-25-mm-20-99-pcs', 'cat-merch-production-button-pins-25-mm-100-pcs',
     ]);
-    const pins = DEFAULT_PRINT_SHOP.products.find((p) => p.key === 'button-pins')!;
-    expect(pins.minQty).toBe(10);
-    expect(pins.sizes.map((x) => [x.name.split(' ')[0], x.price])).toEqual([['58', toCents(35)], ['44', toCents(30)], ['32', toCents(25)]]);
-    expect(pins.bulk).toEqual({ minQty: 100, prices: { '58mm': toCents(25), '44mm': toCents(20), '32mm': toCents(15) } });
+    expect(RETIRED.find((r) => r.version === 9)?.ids).toEqual(expect.arrayContaining(['cat-stickers-pins-and-print-merch-button-pin-58-mm-min-10', 'cat-merch-production-button-pins-58-mm-100-pcs', 'cat-merch-production-art-prints-a4']));
+    // Art prints in both sections at the rate card's prices; waterproof vinyl labels ₱80.
+    for (const category of ['Merch production', 'Stickers, pins & print merch']) {
+      expect(find(category, 'Art prints A4, standard')?.price).toBe(toCents(55));
+      expect(find(category, 'Art prints A4, premium laminated')?.price).toBe(toCents(75));
+    }
+    expect(find('Printing', 'Sticker labels A4: waterproof vinyl')?.price).toBe(toCents(80));
     const pay = SEED_TEMPLATES.find((t) => t.id === 'tpl-sticker-pins')!.sections.find((x) => x.id === 'payment')!.body;
-    expect(pay).toMatch(/10 button pins/);
-    expect(pay).toMatch(/58 mm ₱35, 44 mm ₱30 and 32 mm ₱25 each; from 100 pins of one size, the bulk price is ₱25, ₱20 and ₱15/);
+    expect(pay).toMatch(/44 mm: 10–19 pcs ₱30 · 20–50 ₱27 · 51–100 ₱24 · 101–250 ₱22 · 251 and up ₱20/);
+    expect(pay).toMatch(/32 mm: 10–19 pcs ₱25 · 20–50 ₱22 · 51–100 ₱19 · 101–250 ₱17 · 251 and up ₱15/);
   });
   it('moves old SMM pipeline stages to the general ones', () => {
     expect(normalizeStage('lead')).toBe('inquiry');

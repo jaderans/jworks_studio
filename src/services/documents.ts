@@ -75,7 +75,7 @@ export async function newTemplateContract(opts: { templateId: string; clientId?:
     'client.tin': client?.tin ?? '',
     scope: job?.title ?? '',
     date: today,
-    validUntil: addDays(today, PRICES_HOLD_DAYS),
+    validUntil: addDays(today, tpl.holdDays ?? PRICES_HOLD_DAYS),
     startDate,
     endDate,
     paymentMethod: payMethods.find((m) => m.on)?.label ?? 'GCash',

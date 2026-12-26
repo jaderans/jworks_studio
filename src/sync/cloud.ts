@@ -5,7 +5,7 @@ import {
   type Auth, type User,
 } from 'firebase/auth';
 import {
-  Timestamp, collection, connectFirestoreEmulator, doc, getDoc, getDocs, initializeFirestore, memoryLocalCache, onSnapshot, query,
+  Timestamp, collection, connectFirestoreEmulator, deleteField, doc, getDoc, getDocs, initializeFirestore, memoryLocalCache, onSnapshot, query,
   serverTimestamp, setDoc, where, writeBatch, type DocumentSnapshot, type Firestore, type FirestoreError, type QuerySnapshot, type SnapshotMetadata, type Unsubscribe,
 } from 'firebase/firestore';
 import { liveQuery, type Subscription } from 'dexie';
@@ -13,7 +13,9 @@ import { alive, db, MANAGER_TABLES, SYNCED_TABLES, syncedTable, type SyncedTable
 import { getLocal, setLocal } from '../db/local';
 import { currentDevice, isSeeded } from '../db/write';
 import { isNewer } from '../services/backup';
-import { getSyncStatus, setSyncStatus, type CloudAccess } from './useSync';
+import { getSyncStatus, setSyncStatus, type CloudAccess, type TempAccess } from './useSync';
+import { engagementWindow } from '../domain/agreements';
+import { agreementSigned } from '../services/agreements';
 import type { CloudConfig } from './config';
 import type { AppRole, Member, Syncable } from '../db/types';
 
@@ -38,6 +40,8 @@ const WRITE: Record<AppRole, readonly SyncedTableName[]> = {
   manager: SYNCED_TABLES.filter((t) => t !== 'settings' && t !== 'members'),
   designer: [...CONTENT, 'jobProgress', 'payoutAccounts', 'audit'],
 };
+/** A temporary designer changes only their project's progress and their own posts, payout details and activity. */
+const TEMP_WRITE: readonly SyncedTableName[] = ['posts', 'jobProgress', 'payoutAccounts', 'audit'];
 const SETTINGS_READ: Record<AppRole, readonly string[]> = {
   owner: [],
   manager: ['business', 'voice', 'cadence', 'checklist', 'rates', 'ai', 'contract', 'money', 'bir', 'payMethods', 'email', 'rateCard', 'printRates', 'printShop'],
@@ -384,7 +388,15 @@ async function resolveAccess(user: User): Promise<CloudAccess | null> {
       await askToConfirm(user);
       throw new Error(`Confirm your email first: open the link we sent to ${email} (check Spam too), then tap Sync now. It’s once, and counts for JoshWorks POS too.`);
     }
-    return { role: d.role as AppRole, memberId: (d.memberId as string) ?? null, active: d.active !== false, mustChangePassword: d.mustChangePassword === true, email: typeof d.email === 'string' ? d.email : untagged(email) };
+    const temp = readTemp(d);
+    return {
+      role: d.role as AppRole,
+      memberId: (d.memberId as string) ?? null,
+      active: d.active !== false,
+      mustChangePassword: d.mustChangePassword === true,
+      email: typeof d.email === 'string' ? d.email : untagged(email),
+      ...(temp ? { temp } : {}),
+    };
   }
   const wsRef = doc(fs, 'camp', cfg.ws);
   const ws = await getDoc(wsRef).catch((e) => (isDenied(e) ? null : Promise.reject(e)));
@@ -423,13 +435,81 @@ async function resolveAccess(user: User): Promise<CloudAccess | null> {
   return null;
 }
 
+/** The dated, project-only part of an access entry (a temporary designer). */
+function readTemp(d: Record<string, unknown>): TempAccess | undefined {
+  if (d.temp !== true) return undefined;
+  const ms = (v: unknown) => (v instanceof Timestamp ? v.toMillis() : typeof v === 'number' ? v : 0);
+  const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  return { project: String(d.project ?? ''), from: ms(d.from), until: ms(d.until), jobs: ids(d.jobs), clients: ids(d.clients), signed: d.signed === true, finished: d.finished === true };
+}
+
+/**
+ * A temporary designer outside their dates (or still to sign): say why, and
+ * once it has ended, clear the studio's records from this device.
+ */
+async function tempLocked(a: CloudAccess, user: User, seq: number): Promise<boolean> {
+  const t = a.temp;
+  if (!t) return false;
+  const now = Date.now();
+  // Paused by the owner (signed, inside the dates) reads as any paused login does.
+  const state = now >= t.until || t.finished ? 'ended' : !t.signed ? 'unsigned' : now < t.from ? 'upcoming' : !a.active ? 'paused' : null;
+  if (!state) {
+    setSyncStatus({ tempLock: null });
+    await setLocal('tempEnded', null);
+    return false;
+  }
+  if (state === 'ended') {
+    await clearStudioRecords(a.memberId);
+    // Kept, so the app stays closed on this device even offline.
+    await setLocal('tempEnded', { state, project: t.project, from: t.from, until: t.until });
+  }
+  if (seq !== userSeq) return true;
+  const day = (ms: number) => new Date(ms).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' });
+  setSyncStatus({
+    state: 'error',
+    tempLock: { state, project: t.project, from: t.from, until: t.until },
+    access: null,
+    userEmail: a.email ?? user.email,
+    message:
+      state === 'ended'
+        ? `Your access for ${t.project || 'the project'} ended on ${day(t.until - 1)}. Thank you for working with JoshWorks!`
+        : state === 'upcoming'
+          ? `Your access for ${t.project || 'the project'} opens on ${day(t.from)}.`
+          : state === 'paused'
+            ? `JoshWorks paused your access for ${t.project || 'the project'}. Message the studio if you need it back.`
+          : `Sign the agreement JoshWorks sent you for ${t.project || 'the project'}. Your access opens once it’s signed.`,
+  });
+  // Opening soon (or signed in the meantime): look again then.
+  window.clearTimeout(retryTimer);
+  if (state !== 'ended')
+    retryTimer = window.setTimeout(
+      () => {
+        if (seq === userSeq && auth?.currentUser === user) void onUser(user);
+      },
+      state === 'upcoming' ? Math.min(Math.max(t.from - now, 5_000), 6 * 3_600_000) : 5 * 60_000,
+    );
+  return true;
+}
+
+/** A temporary designer's access ended: only their own member record and pay stay on this device. */
+async function clearStudioRecords(memberId: string | null) {
+  for (const t of SYNCED_TABLES) {
+    if (t === 'members') await db.members.filter((m) => m.id !== memberId).delete();
+    else if (t === 'earnings' || t === 'payouts') await syncedTable(t).filter((r: { memberId?: string }) => r.memberId !== memberId).delete();
+    else if (t === 'payoutAccounts') await db.payoutAccounts.filter((r) => r.id !== memberId).delete();
+    else if (t !== 'settings') await syncedTable(t).clear();
+  }
+  lastPull = {};
+  await setLocal('lastPull', {});
+}
+
 async function onUser(user: User | null) {
   stopListeners();
   access = null;
   const seq = ++userSeq;
   window.clearTimeout(retryTimer);
   if (!user) {
-    setSyncStatus({ enabled: true, state: 'signed-out', message: 'Sign in to sync with the team.', userEmail: null, access: null });
+    setSyncStatus({ enabled: true, state: 'signed-out', message: 'Sign in to sync with the team.', userEmail: null, access: null, tempLock: null });
     return;
   }
   setSyncStatus({ enabled: true, state: 'syncing', message: 'Connecting to the team…', userEmail: user.email });
@@ -457,6 +537,9 @@ async function onUser(user: User | null) {
 async function connectUser(user: User, seq: number) {
   const a = await resolveAccess(user);
   if (seq !== userSeq) return;
+  // Which temporary designer uses this device (the app stays closed for them offline once it has ended).
+  if (a) await setLocal('tempDevice', a.temp ? a.memberId : null);
+  if (a && (await tempLocked(a, user, seq))) return;
   if (!a || !a.active) {
     const login = (user.email ?? '').toLowerCase();
     const own = untagged(login);
@@ -492,6 +575,7 @@ async function connectUser(user: User, seq: number) {
     await setLocal('lastPullFor', who);
   }
   if (a.role === 'designer') await purgeForDesigner(a.memberId);
+  if (a.temp) await purgeForTemp(a.memberId, a.temp);
   if (seq !== userSeq) return;
   setSyncStatus({ access: a, message: joining ? 'Downloading the team’s data…' : 'Syncing…', refused: 0, userEmail: a.email ?? user.email, missingWs: null });
   void openUploads(startListeners(a, joining), a, joining, joinKey);
@@ -546,6 +630,8 @@ async function openUploads(firstAnswers: Promise<void>, a: CloudAccess, joining:
   if (gen !== gateGen) return;
   pushReady = true;
   schedulePush(0);
+  // The owner's device: temporary designers' access follows their agreements and dates.
+  if (a.role === 'owner') void refreshTempAccess().catch((e) => console.warn('Temporary access not refreshed yet', e));
 }
 
 /**
@@ -578,6 +664,17 @@ async function purgeForDesigner(memberId: string | null) {
   await db.payoutAccounts.filter((r) => r.id !== memberId).delete();
   const keep = new Set(SETTINGS_READ.designer);
   await db.settings.filter((r) => !keep.has(r.id)).delete();
+}
+
+/** A temporary designer keeps only their project's jobs and clients and the posts assigned to them. */
+async function purgeForTemp(memberId: string | null, t: TempAccess) {
+  const jobs = new Set(t.jobs);
+  const clients = new Set(t.clients);
+  for (const name of ['ideas', 'snippets', 'comments', 'trends', 'hooks', 'reports', 'metrics', 'campaigns', 'funnels'] as const) await syncedTable(name).clear();
+  await db.jobs.filter((j) => !jobs.has(j.id)).delete();
+  await db.jobProgress.filter((p) => !jobs.has(p.id)).delete();
+  await db.clients.filter((c) => !clients.has(c.id)).delete();
+  await db.posts.filter((p) => !memberId || !p.assignees.includes(memberId)).delete();
 }
 
 function startListeners(a: CloudAccess, joining: boolean): Promise<void> {
@@ -618,13 +715,42 @@ function startListeners(a: CloudAccess, joining: boolean): Promise<void> {
   }
   const live = { includeMetadataChanges: true };
   const changed = (snap: QuerySnapshot) => snap.docChanges().filter((c) => c.type !== 'removed').map((c) => ({ id: c.doc.id, data: c.doc.data() }));
-  const tables = (READ[a.role] ?? []).filter((t) => a.role !== 'designer' || !OWN_ROWS.includes(t));
+  // A temporary designer reads the team list in full; their project's records come one by one below.
+  const tables = a.temp ? (['members'] as const) : (READ[a.role] ?? []).filter((t) => a.role !== 'designer' || !OWN_ROWS.includes(t));
   for (const t of tables) {
     const q = query(collection(fs, 'camp', cfg.ws, `t_${t}`), where('_srv', '>=', Timestamp.fromMillis(lastPull[t] ?? 0)));
     watch<QuerySnapshot>(
       (next, fail) => onSnapshot(q, live, next, fail),
       (snap, first) => applyRemote(t, changed(snap), t, first),
-      (err) => setSyncStatus({ state: 'error', message: `${friendlyError(err)} (${t})` }),
+      (err) =>
+        // Agreements are new: until the owner publishes the new rules they just don't sync (the rest does).
+        t === 'agreements' && err.code === 'permission-denied'
+          ? setSyncStatus({ refusedTables: [...new Set([...getSyncStatus().refusedTables, 'agreements (publish the new Firebase rules)'])] })
+          : setSyncStatus({ state: 'error', message: `${friendlyError(err)} (${t})` }),
+    );
+  }
+  if (a.temp && a.memberId) {
+    const one = (t: 'jobs' | 'jobProgress' | 'clients', id: string) => {
+      const ref = doc(fs, 'camp', cfg.ws, `t_${t}`, id);
+      watch<DocumentSnapshot>(
+        (next, fail) => onSnapshot(ref, live, next, fail),
+        (d, first) => d.exists() && applyRemote(t, [{ id: d.id, data: d.data() }], null, first),
+      );
+    };
+    for (const id of a.temp.jobs) {
+      one('jobs', id);
+      one('jobProgress', id);
+    }
+    for (const id of a.temp.clients) one('clients', id);
+    // The posts assigned to them (the rules check the same).
+    const q = query(collection(fs, 'camp', cfg.ws, 't_posts'), where('assignees', 'array-contains', a.memberId));
+    watch<QuerySnapshot>(
+      (next, fail) => onSnapshot(q, live, next, fail),
+      async (snap, first) => {
+        await applyRemote('posts', changed(snap), null, first);
+        const gone = snap.docChanges().filter((c) => c.type === 'removed').map((c) => c.doc.id);
+        if (gone.length) await db.posts.bulkDelete(gone);
+      },
     );
   }
   // A designer's own pay: only rows with their memberId (the rules allow nothing else).
@@ -756,7 +882,7 @@ async function pushOnce(): Promise<number> {
   if (!a || !uid) return 0;
   // Newly published rules can take a minute to apply: give refused changes another try now and then.
   if (refusedIds.size && Date.now() - refusedAt > RETRY_REFUSED_MS) refusedIds = new Set();
-  const writable = new Set(WRITE[a.role] ?? []);
+  const writable = new Set(a.temp ? TEMP_WRITE : (WRITE[a.role] ?? []));
   let pushed = 0;
   for (const t of SYNCED_TABLES) {
     const table = syncedTable(t);
@@ -879,14 +1005,69 @@ export async function listAccess(): Promise<AccessRow[]> {
   return [...byEmail.values()];
 }
 
-const accessFields = (m: Member, email: string) => ({ role: m.appRole, memberId: m.id, active: m.active === 1, name: m.name, email, updatedAt: Date.now() });
+const TEMP_KEYS = ['temp', 'project', 'from', 'until', 'jobs', 'clients', 'signed', 'finished'] as const;
+
+/**
+ * What their access entry says. A temporary designer is always a designer, on
+ * their project's jobs and clients only, between the first and last day, and
+ * only once their agreement is signed (the rules check the dates and lists).
+ * `merge`: clears the temporary fields from an entry that had them.
+ */
+async function accessFields(m: Member, email: string, merge = false) {
+  const base = { role: m.engagement ? ('designer' as const) : m.appRole, memberId: m.id, active: m.active === 1, name: m.name, email, updatedAt: Date.now() };
+  const e = m.engagement;
+  if (!e) return merge ? { ...base, ...Object.fromEntries(TEMP_KEYS.map((k) => [k, deleteField()])) } : base;
+  const w = engagementWindow(e);
+  const jobs = alive((await db.jobs.bulkGet(e.jobIds)).filter((j): j is NonNullable<typeof j> => !!j));
+  const signed = await agreementSigned(m);
+  return {
+    ...base,
+    // Off once the last day is over (on the owner's side too), or while the owner has paused it.
+    active: base.active && signed && !e.paused && Date.now() < w.until,
+    temp: true,
+    project: e.project,
+    from: Timestamp.fromMillis(w.from),
+    until: Timestamp.fromMillis(w.until),
+    jobs: e.jobIds.slice(0, 100),
+    clients: [...new Set(jobs.map((j) => j.clientId).filter((c): c is string => !!c))].slice(0, 100),
+    signed,
+    finished: !!e.finishedAt,
+  };
+}
 
 /** Give a team member cloud access with their role (or update it), on the login they sign in with. Keeps their login (uid) and password state. */
 export async function grantAccess(m: Member): Promise<void> {
   const { fs, cfg } = need();
   const email = m.email.trim().toLowerCase();
   if (!email) throw new Error(`Add ${m.name}'s email first.`);
-  await setDoc(doc(fs, 'camp', cfg.ws, 'access', await loginEmailFor(email)), accessFields(m, email), { merge: true });
+  await setDoc(doc(fs, 'camp', cfg.ws, 'access', await loginEmailFor(email)), await accessFields(m, email, true), { merge: true });
+}
+
+/**
+ * The owner's devices keep temporary designers' access in step: opened once
+ * the agreement is signed, the project's jobs as they change, and off after
+ * the last day. Only entries that already exist (a login was made) are touched.
+ */
+export async function refreshTempAccess(): Promise<number> {
+  if (access?.role !== 'owner') return 0;
+  const { fs, cfg } = need();
+  const temps = alive(await db.members.toArray()).filter((m) => m.engagement && m.email.trim());
+  if (!temps.length) return 0;
+  const entries = await getDocs(collection(fs, 'camp', cfg.ws, 'access'));
+  let n = 0;
+  for (const m of temps) {
+    const had = entries.docs.find((d) => d.data().memberId === m.id);
+    if (!had) continue;
+    const next = (await accessFields(m, m.email.trim().toLowerCase(), true)) as Record<string, any>;
+    const d = had.data();
+    const same =
+      d.active === next.active && d.signed === next.signed && (d.finished === true) === next.finished && d.until?.toMillis?.() === (next.until as Timestamp).toMillis() && d.from?.toMillis?.() === (next.from as Timestamp).toMillis()
+      && JSON.stringify(d.jobs ?? []) === JSON.stringify(next.jobs) && JSON.stringify(d.clients ?? []) === JSON.stringify(next.clients) && d.project === next.project;
+    if (same) continue;
+    await setDoc(had.ref, next, { merge: true });
+    n++;
+  }
+  return n;
 }
 
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -931,7 +1112,7 @@ export async function useOwnLogin(m: Member): Promise<void> {
   const batch = writeBatch(fs);
   for (const d of older.docs) if (d.id !== email) batch.delete(d.ref);
   // Replaced whole: no uid (any login with this confirmed email), no temporary password.
-  batch.set(doc(access, email), accessFields(m, email));
+  batch.set(doc(access, email), await accessFields(m, email));
   batch.delete(doc(fs, 'camp', cfg.ws, 'signin', email));
   await batch.commit();
 }
@@ -998,7 +1179,7 @@ export async function createTeamLogin(m: Member, opts: { studioOnly?: boolean } 
     const batch = writeBatch(fs);
     for (const d of older.docs) if (d.id !== login) batch.delete(d.ref);
     if (login !== email) batch.delete(doc(access, email));
-    batch.set(doc(access, login), { ...accessFields(m, email), uid, mustChangePassword: true });
+    batch.set(doc(access, login), { ...(await accessFields(m, email)), uid, mustChangePassword: true });
     const pointer = doc(fs, 'camp', cfg.ws, 'signin', email);
     if (login !== email) batch.set(pointer, { login, updatedAt: Date.now() });
     else batch.delete(pointer);

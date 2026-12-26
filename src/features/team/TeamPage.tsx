@@ -1,22 +1,29 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { KeyRound, Link2, Pencil, Plus, Send, Trash2, UserPlus } from 'lucide-react';
+import { CalendarClock, FileSignature, KeyRound, Link2, Pause, Pencil, Play, Plus, Send, Trash2, UserCheck, UserPlus } from 'lucide-react';
 import { useApp } from '../../app/AppContext';
 import { Badge, Button, Callout, IconButton, Loading, PageHeader, Segmented, Toggle } from '../../components/ui';
 import { Field, Select, TextArea, TextInput } from '../../components/form';
+import { AgreementDialog } from '../agreements/AgreementDialog';
+import { DESIGNER_ACCESS_NOTE, ENGAGEMENT_LABEL, daysLeft, engagementState, finishCheck, formatWindow, isSigned, type EngagementState } from '../../domain/agreements';
+import { designerAgreementFor, finishEngagement, pauseAccess } from '../../services/agreements';
+import { isApproved } from '../../domain/jobs';
+import { addDays, todayISO } from '../../lib/time';
+import { sum } from '../../lib/money';
 import { FilterBar } from '../../components/FilterBar';
 import { Dialog } from '../../components/Dialog';
 import { MemberDot } from '../../components/people';
-import { useJobs, useMembers } from '../../hooks/data';
+import { useAgreements, useEarnings, useJobs, useMembers, usePayouts } from '../../hooks/data';
 import { useSyncStatus } from '../../sync/useSync';
 import { ROLE_HINT, ROLE_LABEL, deleteMember, saveMember, setMemberActive, skillsFromRole } from '../../services/team';
 import { SERVICE_LABEL } from '../../domain/campaignTemplates';
 import { getLocal, setLocal } from '../../db/local';
+import { db } from '../../db/db';
 import { isOpen } from '../../domain/jobs';
 import { LoginDialog, type LoginToSend } from './LoginDialog';
 import { copyText } from '../../lib/text';
 import type { AccessRow } from '../../sync/cloud';
-import type { AppRole, Member, ServiceKey } from '../../db/types';
+import type { Agreement, AppRole, JobView, Member, ServiceKey } from '../../db/types';
 
 export default function TeamPage() {
   const app = useApp();
@@ -27,7 +34,11 @@ export default function TeamPage() {
   const [editing, setEditing] = useState<Partial<Member> | null>(null);
   const [access, setAccess] = useState<AccessRow[] | null>(null);
   const [q, setQ] = useState('');
-  const [role, setRole] = useState<'' | AppRole>('');
+  const [role, setRole] = useState<'' | AppRole | 'temp'>('');
+  const agreements = useAgreements() ?? [];
+  const earnings = useEarnings() ?? [];
+  const payouts = usePayouts() ?? [];
+  const [openAgreement, setOpenAgreement] = useState<Agreement | null>(null);
   const [inactive, setInactive] = useState(false);
 
   const loadAccess = useCallback(async () => {
@@ -164,14 +175,75 @@ export default function TeamPage() {
     app.toast(`${stillDesigners.length} ${stillDesigners.length === 1 ? 'person is' : 'people are'} now Managers`, { tone: 'good' });
   };
 
+  /** A temporary designer's dates, agreement and what still holds them on the team. */
+  const tempInfo = (m: Member) => {
+    const e = m.engagement;
+    if (!e) return null;
+    const ag = agreements.find((a) => a.id === e.agreementId) ?? null;
+    const signed = isSigned(ag);
+    const state: EngagementState | 'finished' = e.finishedAt ? 'finished' : engagementState(e, signed);
+    const projectJobs = jobs.filter((j) => e.jobIds.includes(j.id));
+    const earned = sum(earnings.filter((x) => x.memberId === m.id).map((x) => x.amount));
+    const paid = sum(payouts.filter((x) => x.memberId === m.id).map((x) => x.amount));
+    const check = e.finishedAt
+      ? null
+      : finishCheck({
+          signed,
+          jobs: projectJobs.map((j: JobView) => ({ id: j.id, number: j.number, title: j.title, status: j.status, deleted: j.deleted, approved: isApproved(j) })),
+          owed: earned - paid,
+          paid,
+          fields: ag?.fields,
+          terminated: !!ag?.termination,
+        });
+    return { e, ag, signed, state, check, projectJobs };
+  };
+  const refreshTemp = async () => {
+    if (!cloudOwner) return;
+    const { refreshTempAccess } = await import('../../sync/cloud');
+    await refreshTempAccess().catch(() => undefined);
+    await loadAccess();
+  };
+  const showAgreement = async (m: Member) => {
+    try {
+      setOpenAgreement(await designerAgreementFor(m));
+    } catch (e) {
+      app.toast(e instanceof Error ? e.message : 'Could not open the agreement', { tone: 'bad' });
+    }
+  };
+  const togglePause = async (m: Member) => {
+    const paused = !m.engagement?.paused;
+    if (paused && !(await app.confirm({ title: `Pause ${m.name}’s access?`, message: 'They can’t open JoshWorks Studio until you give it back. The agreement keeps running (the access clause lets the studio pause it at any time).', confirmLabel: 'Pause access' }))) return;
+    await pauseAccess(m, paused);
+    await refreshTemp();
+    app.toast(paused ? `${m.name}’s access is paused` : `${m.name} has access again`, { tone: 'good' });
+  };
+  const finish = async (m: Member) => {
+    if (!(await app.confirm({ title: `Finish ${m.name}’s engagement?`, message: 'Their work is approved and they are paid in full. They become inactive, their agreement ends and their access closes.', confirmLabel: 'Finish the engagement' }))) return;
+    try {
+      await finishEngagement(m);
+      await refreshTemp();
+      app.toast(`${m.name}’s engagement is finished. Thank you, ${m.name.split(' ')[0]}!`, { tone: 'good' });
+    } catch (e) {
+      app.toast(e instanceof Error ? e.message : 'Could not finish it', { tone: 'bad', ms: 9000 });
+    }
+  };
+
   if (!members) return <Loading />;
   const accessByEmail = new Map((access ?? []).map((a) => [a.email, a]));
   const accessOf = (m: Member) => (m.email ? accessByEmail.get(m.email.trim().toLowerCase()) : undefined);
   const withLogins = members.filter((m) => m.active === 1 && m.appRole !== 'owner' && m.email.trim());
   const needle = q.trim().toLowerCase();
   const shown = members.filter(
-    (m) => (inactive || m.active === 1) && (!role || m.appRole === role) && (!needle || `${m.name} ${m.roleLabel} ${m.email ?? ''}`.toLowerCase().includes(needle)),
+    (m) =>
+      (inactive || m.active === 1) &&
+      (!role || (role === 'temp' ? !!m.engagement : m.appRole === role)) &&
+      (!needle || `${m.name} ${m.roleLabel} ${m.email ?? ''} ${m.engagement?.project ?? ''}`.toLowerCase().includes(needle)),
   );
+  // Past their last day but still held on the team: what's left to do.
+  const overdue = members.flatMap((m) => {
+    const t = m.active === 1 ? tempInfo(m) : null;
+    return t && t.check && !t.check.ok && t.state === 'ended' && t.signed ? [{ m, reasons: t.check.reasons }] : [];
+  });
   return (
     <div className="page">
       <PageHeader
@@ -214,6 +286,17 @@ export default function TeamPage() {
           </div>
         </Callout>
       ) : null}
+      {overdue.length && app.role === 'owner' ? (
+        <Callout tone="warn" title="Temporary designers past their last day">
+          <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+            {overdue.map(({ m, reasons }) => (
+              <li key={m.id}>
+                <b>{m.name}</b>: {reasons.join('; ')}. They stay on the team until this is done; to give them access for revisions, edit them and move the last day.
+              </li>
+            ))}
+          </ul>
+        </Callout>
+      ) : null}
       <FilterBar
         id="team"
         search={{ value: q, onChange: setQ, placeholder: 'Find a person' }}
@@ -231,6 +314,7 @@ export default function TeamPage() {
               {ROLE_LABEL[r]}
             </option>
           ))}
+          <option value="temp">Temporary designers</option>
         </Select>
         <Toggle id="team-inactive" checked={inactive} onChange={setInactive} label="Show inactive" />
       </FilterBar>
@@ -239,17 +323,32 @@ export default function TeamPage() {
           {shown.map((m) => {
             const open = jobs.filter((j) => isOpen(j) && (j.designers.includes(m.id) || j.lead === m.id)).length;
             const acc = accessOf(m);
+            const t = tempInfo(m);
             return (
-              <div key={m.id} className="list-item" style={m.active ? undefined : { opacity: 0.55 }}>
+              <div key={m.id} className="list-item team-row" style={m.active ? undefined : { opacity: 0.55 }}>
                 <MemberDot member={m} size="lg" />
                 <span className="main-text">
                   <b>
-                    {m.name} {m.active ? null : <Badge>Inactive</Badge>}
+                    {m.name} {m.active ? null : <Badge>Inactive</Badge>} {t ? <Badge tone="teal">Temporary</Badge> : null}
                   </b>
                   <span>
-                    {m.roleLabel || ROLE_LABEL[m.appRole]}
-                    {m.skills.length ? ` · ${m.skills.map((s) => SERVICE_LABEL[s]).join(', ')}` : ''}
+                    {t ? `${t.e.project || 'Project'} · ${formatWindow(t.e)}` : m.roleLabel || ROLE_LABEL[m.appRole]}
+                    {!t && m.skills.length ? ` · ${m.skills.map((s) => SERVICE_LABEL[s]).join(', ')}` : ''}
                   </span>
+                  {t ? (
+                    <span className="tiny" aria-label={`${m.name}’s engagement`}>
+                      {t.state === 'finished'
+                        ? 'Finished: work approved and paid'
+                        : t.e.paused && t.state === 'open'
+                          ? 'Access paused'
+                          : t.state === 'open'
+                            ? `${ENGAGEMENT_LABEL.open} · ${daysLeft(t.e)} day${daysLeft(t.e) === 1 ? '' : 's'} left`
+                            : ENGAGEMENT_LABEL[t.state]}
+                      {t.ag?.termination ? ' · agreement ended early' : ''}
+                      {t.check && t.signed && !t.check.ok ? ` · To finish: ${t.check.reasons.join('; ')}` : t.check?.ok && t.signed ? ' · Ready to finish' : ''}
+                      {t.check && t.check.downDue > 0 ? ` · Down payment due` : ''}
+                    </span>
+                  ) : null}
                 </span>
                 <span className="small muted hide-phone">{open} open job{open === 1 ? '' : 's'}</span>
                 <Badge tone={m.appRole === 'owner' ? 'yellow' : m.appRole === 'manager' ? 'teal' : undefined}>{ROLE_LABEL[m.appRole]}</Badge>
@@ -289,6 +388,23 @@ export default function TeamPage() {
                     </Button>
                   )
                 ) : null}
+                {t && app.role === 'owner' ? (
+                  <span className="row" style={{ gap: 4 }}>
+                    <Button size="sm" onClick={() => void showAgreement(m)} aria-label={`${m.name}’s agreement`}>
+                      <FileSignature size={15} /> <span className="hide-phone">Agreement</span>
+                    </Button>
+                    {t.signed && t.state !== 'ended' && t.state !== 'finished' ? (
+                      <IconButton label={t.e.paused ? `Give ${m.name} access again` : `Pause ${m.name}’s access`} size="sm" plain onClick={() => void togglePause(m)}>
+                        {t.e.paused ? <Play size={16} /> : <Pause size={16} />}
+                      </IconButton>
+                    ) : null}
+                    {t.check?.ok && t.signed ? (
+                      <Button size="sm" variant="teal" onClick={() => void finish(m)} aria-label={`Finish ${m.name}’s engagement`}>
+                        <UserCheck size={15} /> <span className="hide-phone">Finish</span>
+                      </Button>
+                    ) : null}
+                  </span>
+                ) : null}
                 <IconButton label={`Edit ${m.name}`} size="sm" plain onClick={() => setEditing(m)}>
                   <Pencil size={16} />
                 </IconButton>
@@ -314,12 +430,14 @@ export default function TeamPage() {
             await loadAccess();
             // A new email gets its login (with a temporary password) right away.
             if (saved.email && saved.appRole !== 'owner' && (moved || !oldEmail)) await makeLogin(saved);
+            if (saved.engagement) await refreshTemp();
           } catch (e) {
             app.toast(e instanceof Error ? e.message : 'Could not update their access', { tone: 'bad' });
           }
         }}
       />
       <LoginDialog value={login} onClose={() => setLogin(null)} />
+      <AgreementDialog agreement={openAgreement} onClose={() => setOpenAgreement(null)} onChanged={(a) => setOpenAgreement(a)} />
       {fixing ? (
         <Dialog open onClose={() => setFixing(null)} title={`Fix ${fixing.name}’s sign-in`} footer={<Button onClick={() => setFixing(null)}>Cancel</Button>}>
           <div className="stack">
@@ -343,6 +461,7 @@ export default function TeamPage() {
 
 function MemberDialog({ value, onClose, onSaved }: { value: Partial<Member> | null; onClose: () => void; onSaved: (m: Member, oldEmail: string) => Promise<void> }) {
   const app = useApp();
+  const allJobs = useJobs() ?? [];
   const [m, setM] = useState<Partial<Member>>({});
   const [key, setKey] = useState<string | null>(null);
   if (value && key !== (value.id ?? 'new')) {
@@ -351,6 +470,11 @@ function MemberDialog({ value, onClose, onSaved }: { value: Partial<Member> | nu
   }
   if (!value && key !== null) setKey(null);
   const skills = m.skills ?? [];
+  const e = m.engagement ?? null;
+  const setE = (patch: Partial<NonNullable<Member['engagement']>>) => e && setM({ ...m, engagement: { ...e, ...patch } });
+  // Jobs to pick from: the open ones, plus any already on the project.
+  const pickable = allJobs.filter((j) => isOpen(j) || e?.jobIds.includes(j.id));
+  const tempProblem = !e ? '' : !e.project.trim() ? 'Name the project, event or design.' : !e.from || !e.until ? 'Set the first and last day.' : e.until < e.from ? 'The last day comes before the first.' : !e.jobIds.length ? 'Pick at least one job for them.' : !m.email?.trim() ? 'Add their sign-in email.' : '';
   return (
     <Dialog
       open={!!value}
@@ -399,9 +523,15 @@ function MemberDialog({ value, onClose, onSaved }: { value: Partial<Member> | nu
             variant="primary"
             disabled={!m.name?.trim()}
             onClick={async () => {
+              if (tempProblem) return app.toast(tempProblem, { tone: 'bad' });
               try {
                 const oldEmail = value?.email ?? '';
-                const saved = await saveMember({ ...(m as Member), name: m.name!.trim() });
+                let saved = await saveMember({ ...(m as Member), name: m.name!.trim() });
+                // A temporary designer's agreement draft follows their project, dates and jobs.
+                if (saved.engagement) {
+                  await designerAgreementFor(saved);
+                  saved = (await db.members.get(saved.id)) ?? saved;
+                }
                 await onSaved(saved, oldEmail);
                 app.toast('Saved', { tone: 'good' });
                 onClose();
@@ -430,15 +560,63 @@ function MemberDialog({ value, onClose, onSaved }: { value: Partial<Member> | nu
           <TextInput id="tm-email" type="email" autoComplete="off" placeholder="name@gmail.com" value={m.email ?? ''} onChange={(e) => setM({ ...m, email: e.target.value.trim() })} />
         </Field>
       </div>
-      <Field label="Access">
-        <Segmented<AppRole>
-          label="Access"
-          value={m.appRole ?? 'manager'}
-          onChange={(v) => setM({ ...m, appRole: v })}
-          options={(['manager', 'designer', 'owner'] as AppRole[]).map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
-        />
-        <span className="hint">{ROLE_HINT[m.appRole ?? 'manager']}</span>
-      </Field>
+      <Toggle
+        id="tm-temp"
+        checked={!!e}
+        onChange={(on) =>
+          setM({
+            ...m,
+            appRole: on ? 'designer' : m.appRole === 'designer' && !value?.appRole ? 'manager' : (value?.appRole ?? m.appRole),
+            engagement: on ? (value?.engagement ?? { project: '', from: todayISO(), until: addDays(todayISO(), 13), jobIds: [], agreementId: null }) : null,
+          })
+        }
+        label="Temporary designer, for one project"
+      />
+      {e ? (
+        <section className="card stack tight temp-box" aria-label="Temporary designer">
+          <span className="small muted">
+            <CalendarClock size={14} /> {DESIGNER_ACCESS_NOTE} Their pay goes in the agreement, which only you and managers see.
+          </span>
+          <div className="form-grid">
+            <Field label="Project, event or design" htmlFor="tm-project" className="span-2">
+              <TextInput id="tm-project" value={e.project} placeholder="e.g. Academic Collection shirt designs" onChange={(ev) => setE({ project: ev.target.value })} />
+            </Field>
+            <Field label="First day" htmlFor="tm-from">
+              <TextInput id="tm-from" type="date" value={e.from} onChange={(ev) => setE({ from: ev.target.value })} />
+            </Field>
+            <Field label="Last day" htmlFor="tm-until" hint="Their access closes by itself after this day.">
+              <TextInput id="tm-until" type="date" value={e.until} onChange={(ev) => setE({ until: ev.target.value })} />
+            </Field>
+          </div>
+          <Field label="Their jobs">
+            {pickable.length ? (
+              <div className="chip-row" role="group" aria-label="Their jobs">
+                {pickable.map((j) => {
+                  const on = e.jobIds.includes(j.id);
+                  return (
+                    <button key={j.id} type="button" className="chip" aria-pressed={on} onClick={() => setE({ jobIds: on ? e.jobIds.filter((x) => x !== j.id) : [...e.jobIds, j.id] })}>
+                      {j.number} {j.title}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <span className="small muted">No open jobs yet. Add the project’s job in Jobs first.</span>
+            )}
+          </Field>
+          {tempProblem ? <span className="small">{tempProblem}</span> : <span className="small muted">Saving makes their agreement draft. Open it from their row to add the fee and send it to sign.</span>}
+        </section>
+      ) : (
+        <Field label="Access">
+          <Segmented<AppRole>
+            label="Access"
+            value={m.appRole ?? 'manager'}
+            onChange={(v) => setM({ ...m, appRole: v })}
+            options={(['manager', 'designer', 'owner'] as AppRole[]).map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
+          />
+          <span className="hint">{ROLE_HINT[m.appRole ?? 'manager']}</span>
+        </Field>
+      )}
       <Field label="Leads on">
         <div className="chip-row">
           {(Object.keys(SERVICE_LABEL) as ServiceKey[]).map((s) => {

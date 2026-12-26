@@ -150,6 +150,59 @@ await check('client sends questionnaire answers', assertSucceeds(updateDoc(doc(a
 await check('client signs the contract', assertSucceeds(updateDoc(doc(anon, `${W}/share/tok-s`), signed)));
 await check('manager marks a response applied', assertSucceeds(updateDoc(doc(mgr, `${W}/share/tok-q`), { status: 'applied' })));
 
+// Temporary designers: one project, between two dates, once signed.
+const DAY = 86_400_000;
+await env.withSecurityRulesDisabled(async (ctx) => {
+  const db = ctx.firestore();
+  const rec = (extra = {}) => ({ updatedAt: 10, deleted: 0, ...extra });
+  const temp = (memberId, from, until) => ({ role: 'designer', memberId, active: true, temp: true, signed: true, project: 'Shirts', from: Timestamp.fromMillis(from), until: Timestamp.fromMillis(until), jobs: ['j1'], clients: ['c1'], email: '' });
+  const now = Date.now();
+  await setDoc(doc(db, `${W}/access/temp@x.com`), temp('m-temp', now - DAY, now + DAY));
+  await setDoc(doc(db, `${W}/access/late@x.com`), temp('m-late', now - 3 * DAY, now - 1000));
+  await setDoc(doc(db, `${W}/access/soon@x.com`), temp('m-soon', now + DAY, now + 3 * DAY));
+  for (const id of ['j1', 'j2']) {
+    await setDoc(doc(db, `${W}/t_jobs/${id}`), rec({ clientId: id === 'j1' ? 'c1' : 'c2' }));
+    await setDoc(doc(db, `${W}/t_jobProgress/${id}`), rec({ status: 'in-progress' }));
+  }
+  for (const id of ['c1', 'c2']) await setDoc(doc(db, `${W}/t_clients/${id}`), rec({ name: id }));
+  await setDoc(doc(db, `${W}/t_posts/p1`), rec({ assignees: ['m-temp'] }));
+  await setDoc(doc(db, `${W}/t_posts/p2`), rec({ assignees: ['m-des'] }));
+  for (const t of ['campaigns', 'ideas', 'funnels', 'comments']) await setDoc(doc(db, `${W}/t_${t}/x1`), rec());
+  await setDoc(doc(db, `${W}/t_agreements/a1`), rec({ kind: 'designer', memberId: 'm-temp' }));
+});
+const tmp = as('u-temp', 'temp@x.com');
+const late = as('u-late', 'late@x.com');
+const soon = as('u-soon', 'soon@x.com');
+await check('temp designer reads their project’s job', assertSucceeds(getDoc(doc(tmp, `${W}/t_jobs/j1`))));
+await check('temp designer cannot read another job', assertFails(getDoc(doc(tmp, `${W}/t_jobs/j2`))));
+await check('temp designer cannot list jobs', assertFails(getDocs(collection(tmp, `${W}/t_jobs`))));
+await check('temp designer reads their job’s progress', assertSucceeds(getDoc(doc(tmp, `${W}/t_jobProgress/j1`))));
+await check('temp designer updates their job’s progress', assertSucceeds(setDoc(doc(tmp, `${W}/t_jobProgress/j1`), { status: 'review', ...newer })));
+await check('temp designer cannot update another job’s progress', assertFails(setDoc(doc(tmp, `${W}/t_jobProgress/j2`), { status: 'review', ...newer })));
+await check('temp designer reads their project’s client', assertSucceeds(getDoc(doc(tmp, `${W}/t_clients/c1`))));
+await check('temp designer cannot read another client', assertFails(getDoc(doc(tmp, `${W}/t_clients/c2`))));
+await check('temp designer lists the posts assigned to them', assertSucceeds(getDocs(query(collection(tmp, `${W}/t_posts`), where('assignees', 'array-contains', 'm-temp')))));
+await check('temp designer cannot list all posts', assertFails(getDocs(collection(tmp, `${W}/t_posts`))));
+await check('temp designer cannot read someone else’s post', assertFails(getDoc(doc(tmp, `${W}/t_posts/p2`))));
+await check('temp designer updates their post', assertSucceeds(setDoc(doc(tmp, `${W}/t_posts/p1`), { assignees: ['m-temp'], ...newer })));
+await check('temp designer cannot take someone else’s post', assertFails(setDoc(doc(tmp, `${W}/t_posts/p2`), { assignees: ['m-temp'], ...newer })));
+await check('temp designer cannot hand their post away', assertFails(setDoc(doc(tmp, `${W}/t_posts/p1`), { assignees: ['m-des'], updatedAt: 30, deleted: 0 })));
+await check('temp designer creates a post assigned to them', assertSucceeds(setDoc(doc(tmp, `${W}/t_posts/p3`), { assignees: ['m-temp'], ...newer })));
+await check('temp designer cannot read campaigns', assertFails(getDoc(doc(tmp, `${W}/t_campaigns/x1`))));
+await check('temp designer cannot read ideas', assertFails(getDoc(doc(tmp, `${W}/t_ideas/x1`))));
+await check('temp designer cannot read comments', assertFails(getDoc(doc(tmp, `${W}/t_comments/x1`))));
+await check('temp designer cannot read agreements', assertFails(getDoc(doc(tmp, `${W}/t_agreements/a1`))));
+await check('temp designer reads the team list', assertSucceeds(getDoc(doc(tmp, `${W}/t_members/x1`))));
+await check('temp designer reads their own access entry', assertSucceeds(getDoc(doc(tmp, `${W}/access/temp@x.com`))));
+await check('after the last day a temp designer reads nothing', assertFails(getDoc(doc(late, `${W}/t_jobs/j1`))));
+await check('after the last day they still read their own entry (to be told why)', assertSucceeds(getDoc(doc(late, `${W}/access/late@x.com`))));
+await check('before the first day a temp designer reads nothing', assertFails(getDoc(doc(soon, `${W}/t_jobProgress/j1`))));
+await check('a studio designer still lists posts', assertSucceeds(getDocs(collection(des, `${W}/t_posts`))));
+await check('a studio designer still reads campaigns', assertSucceeds(getDoc(doc(des, `${W}/t_campaigns/x1`))));
+await check('a studio designer cannot read agreements', assertFails(getDoc(doc(des, `${W}/t_agreements/a1`))));
+await check('a manager reads agreements', assertSucceeds(getDoc(doc(mgr, `${W}/t_agreements/a1`))));
+await check('a manager writes agreements', assertSucceeds(setDoc(doc(mgr, `${W}/t_agreements/a1`), { kind: 'designer', ...newer })));
+
 await env.cleanup();
 console.log(`RULES: ${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log('  FAIL', f);

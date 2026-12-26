@@ -27,6 +27,7 @@ export const useMetrics = () => useLiveQuery(async () => alive(await db.metrics.
 export const useClients = () => useLiveQuery(async () => alive(await db.clients.toArray()).sort(byName), []);
 export const usePackages = () => useLiveQuery(async () => alive(await db.packages.toArray()).sort((a, b) => a.sort - b.sort), []);
 export const useProposals = () => useLiveQuery(async () => alive(await db.proposals.toArray()).sort((a, b) => b.createdAt - a.createdAt), []);
+export const useAgreements = () => useLiveQuery(async () => alive(await db.agreements.toArray()).sort((a, b) => b.createdAt - a.createdAt), []);
 export const useContracts = () => useLiveQuery(async () => alive(await db.contracts.toArray()).sort((a, b) => b.createdAt - a.createdAt), []);
 export const useContractTemplates = () => useLiveQuery(async () => alive(await db.contractTemplates.toArray()).sort((a, b) => a.sort - b.sort), []);
 /** Deleted templates too: contracts made from a template that was later deleted still open and print. */

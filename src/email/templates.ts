@@ -277,6 +277,20 @@ export function contractEmail(
   });
 }
 
+/** An agreement to sign online (a temporary designer, an artist or a partner organization), its PDF attached. */
+export function agreementEmail(b: BusinessSettings, o: { name: string; number: string; title: string; signUrl?: string; project?: string }): EmailContent {
+  return build(b, `Your ${o.title} (${o.number})`, {
+    preheader: `Please review and sign the ${o.title}.`,
+    heading: 'Your agreement is ready',
+    paragraphs: [
+      `Hi ${esc(o.name || 'there')}, the ${esc(o.title)}${o.project ? ` for ${esc(o.project)}` : ''} is ready. The PDF is attached: please read it through.`,
+      o.signUrl ? 'You can sign it online with the button below. It takes a minute on your phone.' : 'Please sign it and send it back (a clear photo or scan is fine).',
+    ],
+    rows: [['Agreement no.', o.number]],
+    button: o.signUrl ? { label: 'Review and sign online', url: o.signUrl } : undefined,
+  });
+}
+
 /** The questionnaire on its own, sent before the contract with a link to answer it online. */
 export function questionnaireEmail(b: BusinessSettings, o: { clientName: string; title: string; url: string }): EmailContent {
   return build(b, `A few questions about your project (${o.title})`, {

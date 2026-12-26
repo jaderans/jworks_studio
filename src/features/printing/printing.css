@@ -1,8 +1,15 @@
-/* Sticker printing: three columns on wide screens, stacked on phones (like JoshWorks POS → Services). */
-.print-tools { gap: 12px; }
-.print-find { max-width: 520px; min-width: 240px; }
+/* Production → Orders: three stage columns on wide screens; on phones one stage at a time, picked above the board. */
+.production-stats .stat .value { font-size: 1.35rem; }
+.print-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.print-find { flex: 1 1 280px; max-width: 520px; min-width: 0; }
 .print-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
-@media (max-width: 980px) { .print-board { grid-template-columns: minmax(0, 1fr); } }
+.print-col-empty { margin: 4px 0 8px; }
+@media (max-width: 899px) {
+  .print-board { grid-template-columns: minmax(0, 1fr); }
+  .print-col[data-off] { display: none; }
+  .print-stage-pick .seg button { padding-inline: 6px; font-size: 0.86rem; }
+  .print-tools .seg { width: 100%; }
+}
 .print-col { display: grid; gap: 10px; align-content: start; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; min-height: 120px; }
 .print-col-head { display: flex; align-items: center; justify-content: space-between; }
 .print-card { display: grid; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 12px 10px; box-shadow: var(--shadow-sm); min-width: 0; }
@@ -33,3 +40,38 @@
 .shop-opt-head { gap: 2px; min-width: 150px; }
 .shop-opt-head input { font-weight: 600; }
 .print-discount b:last-of-type { color: var(--good, inherit); }
+
+/* The order form's order types; pin price bands as a strip with the band the order reaches lit up. */
+.line-builder > .seg { max-width: 100%; }
+.band-strip { display: flex; flex-wrap: wrap; gap: 6px; }
+.band { display: grid; gap: 1px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-width: 74px; text-align: center; }
+.band .band-qty { font-size: 0.74rem; color: var(--ink-3, var(--muted)); }
+.band.on { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal) inset; }
+.band.on b { color: var(--teal); }
+.line-preview > .muted { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+ul.print-lines.plain { list-style: none; padding-left: 0; }
+ul.print-lines.plain li { gap: 8px; }
+
+/* Production → Products & rates: a card for each order type, two across on wide screens. */
+.product-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+@media (max-width: 1100px) { .product-grid { grid-template-columns: minmax(0, 1fr); } }
+.product-card { min-width: 0; }
+.product-head { display: flex; gap: 12px; align-items: flex-start; }
+.product-head h2 { font-size: 1.05rem; margin: 0 0 2px; }
+.product-head p { margin: 0; }
+.product-icon { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--sunk); color: var(--teal); }
+.product-actions { justify-content: flex-end; }
+.rate-table th, .rate-table td { padding: 6px 8px; white-space: nowrap; }
+.rate-table td:first-child { white-space: normal; min-width: 120px; }
+.rate-table .block { display: block; }
+.product-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.product-list li { display: flex; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.product-list li:last-child { border-bottom: 0; }
+.product-list li .grow { min-width: 0; overflow-wrap: anywhere; }
+
+/* The price editor's bands, and the price list tab. */
+.shop-tiers { gap: 8px; }
+.shop-tier { gap: 2px; }
+.shop-tier .num-input, .shop-tier input { max-width: 120px; }
+.price-list-card { max-width: 760px; }
+.price-list-actions { gap: 8px; }

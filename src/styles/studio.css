@@ -262,6 +262,12 @@ body[data-dialog-open='true'] .toast:not(:last-child) { display: none; }
 .client-link .sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .client-link .sum div { padding: 12px; border-radius: 12px; background: var(--sunk); }
 .client-link .sum b { display: block; font-size: 1.05rem; }
+/* An agreement's Schedule A on the signing page. */
+.agreement-schedule { display: grid; gap: 6px; margin: 0; }
+.agreement-schedule div { display: grid; grid-template-columns: minmax(110px, 30%) 1fr; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.agreement-schedule dt { font-weight: 700; }
+.agreement-schedule dd { margin: 0; }
+@media (max-width: 520px) { .agreement-schedule div { grid-template-columns: 1fr; gap: 2px; } }
 .login-card { padding: 12px 14px; border-radius: 12px; background: var(--sunk); }
 .login-message { margin: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); font: 0.82rem/1.5 var(--mono, ui-monospace, monospace); white-space: pre-wrap; word-break: break-all; }
 .login-row { flex-wrap: wrap; }

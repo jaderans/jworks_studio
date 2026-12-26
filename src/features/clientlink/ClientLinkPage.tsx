@@ -5,6 +5,8 @@ import lockup from '../../assets/brand/lockup-on-light.png';
 import { Loading } from '../../components/ui';
 import { readLinkData, type LinkData } from '../../sync/config';
 import { ClientLinkView } from './ClientLinkView';
+import { AgreementLinkView } from './AgreementLinkView';
+import { isAgreementSnapshot, type AgreementSnapshot } from '../../domain/agreements';
 import type { LinkKind, LinkResponse, LinkSnapshot } from '../../domain/clientLink';
 
 /**
@@ -13,7 +15,7 @@ import type { LinkKind, LinkResponse, LinkSnapshot } from '../../domain/clientLi
  * (and signature). The cloud rules allow nothing else.
  */
 
-type Shared = { kind: LinkKind; status: 'open' | 'responded' | 'applied' | 'off'; expiresAt?: { toMillis(): number }; snapshot: LinkSnapshot };
+type Shared = { kind: LinkKind; status: 'open' | 'responded' | 'applied' | 'off'; expiresAt?: { toMillis(): number }; snapshot: LinkSnapshot | AgreementSnapshot };
 
 async function linkDoc(d: LinkData) {
   const [{ getApps, initializeApp }, fsMod] = await Promise.all([import('firebase/app'), import('firebase/firestore')]);
@@ -82,7 +84,7 @@ export function ClientLinkPage() {
   if (shared.status === 'responded' || shared.status === 'applied')
     return (
       <Message icon={<CheckCircle2 size={26} className="teal" />} title="Already received">
-        Thank you! JoshWorks already has your {shared.kind === 'sign' ? 'signed contract' : 'answers'}.
+        Thank you! JoshWorks already has your {isAgreementSnapshot(shared.snapshot) ? 'signed agreement' : shared.kind === 'sign' ? 'signed contract' : 'answers'}.
       </Message>
     );
   if (shared.status === 'off')
@@ -94,8 +96,9 @@ export function ClientLinkPage() {
   if (shared.expiresAt && shared.expiresAt.toMillis() < Date.now())
     return (
       <Message icon={<Link2Off size={26} />} title="This link has expired">
-        The prices in it are no longer held. {contact}
+        {isAgreementSnapshot(shared.snapshot) ? 'Signing links work for 30 days.' : 'The prices in it are no longer held.'} {contact}
       </Message>
     );
+  if (isAgreementSnapshot(shared.snapshot)) return <AgreementLinkView snapshot={shared.snapshot} onSubmit={send} />;
   return <ClientLinkView snapshot={shared.snapshot} kind={shared.kind} onSubmit={send} />;
 }

@@ -8,11 +8,14 @@ import { fillTemplate } from '../domain/contract';
 import { contractAudience, deliverablesOf, isRushLine } from '../domain/contractPlan';
 import { answerFor, parseQuestionnaire } from '../domain/questionnaire';
 import { blocksOf } from '../domain/contractBlocks';
-import { DEFAULT_PRINT_RATES, DEFAULT_PRINT_SHOP, fromPrice, isStickerLine, leadDaysFor, lineTotal, perSheet, printKind, printTotals, volumeTiers } from '../domain/print';
+import { agreementText, agreementTitle, signedOnlineNote, terminationText } from '../domain/agreements';
+import {
+  ART_KEY, DEFAULT_PRINT_RATES, DEFAULT_PRINT_SHOP, PINS_KEY, PRINT_QUOTE_DAYS, bandsOf, discountedSheet, fromPrice, isStickerLine, leadDaysFor, lineTotal, optionsFor, perSheet, printKind, printTotals, tiersOf, volumeTiers,
+} from '../domain/print';
 import { peso } from '../lib/money';
-import { fmtDateTime, fmtIsoDate, fmtMonth, isoDate } from '../lib/time';
+import { addDays, fmtDateTime, fmtIsoDate, fmtMonth, isoDate } from '../lib/time';
 import type {
-  BusinessSettings, Contract, ContractBlock, ContractBlockKind, ContractSection, ContractTemplate, Earning, Invoice, Member, MoneySettings, Package, Payment, Payout, PayoutAccount, PrintJob, PrintRates, PrintShop, Proposal, ProposalItem, RateSettings, StudioPayMethod,
+  Agreement, BusinessSettings, Contract, ContractBlock, ContractBlockKind, ContractSection, ContractTemplate, Earning, Invoice, Member, MoneySettings, Package, Payment, Payout, PayoutAccount, PrintJob, PrintRates, PrintShop, Proposal, ProposalItem, RateSettings, StudioPayMethod,
 } from '../db/types';
 
 /**
@@ -740,7 +743,7 @@ export async function buildTemplateContractPdf(c: Contract, tpl: ContractTemplat
  * saved or signed online) on the line, the signer's name in print below it, and
  * the date. `person` is "Name, Title"; the title goes on its own line.
  */
-function signatureBlock(title: string, ack: string, role: 'Client' | 'Designer', person: string, signature: string | undefined, date: string, note: string): Content {
+function signatureBlock(title: string, ack: string, role: string, person: string, signature: string | undefined, date: string, note: string): Content {
   const cut = person.indexOf(',');
   const name = (cut > 0 ? person.slice(0, cut) : person).trim();
   const role2 = cut > 0 ? person.slice(cut + 1).trim() : '';
@@ -760,6 +763,76 @@ function signatureBlock(title: string, ack: string, role: 'Client' | 'Designer',
       { text: 'Date', style: 'muted', margin: [0, 2, 0, 0] },
     ],
   };
+}
+
+// ----- agreements (temporary designers, artists, partner organizations) -----
+
+type AgreementBusiness = Pick<BusinessSettings, 'name' | 'address' | 'signatory' | 'signature'>;
+
+/** A formal agreement: the parties, recitals, numbered clauses, Schedule A, and both signatures. */
+export async function buildAgreementPdf(a: Agreement, business: AgreementBusiness) {
+  const t = agreementText(a, business);
+  const studioSig = a.useSignature !== false ? business.signature : undefined;
+  const made = a.fields.date || isoDate(a.createdAt);
+  const para = (text: string): Content => ({ text, fontSize: 9, alignment: 'justify', margin: [0, 0, 0, 5] });
+  const content: Content[] = [
+    { text: 'JOSHWORKS', font: 'Sora', fontSize: 22, color: INK, alignment: 'center' },
+    { text: t.title, font: 'Sora', fontSize: 13, color: TEAL, alignment: 'center', margin: [0, 0, 0, 2] },
+    { text: `No. ${a.number}`, style: 'muted', alignment: 'center', margin: [0, 0, 0, 10] },
+    ...t.parties.map((p, i) => ({ text: p, fontSize: 9, margin: [i ? 14 : 0, 0, 0, 4] }) as Content),
+    sectionTitle('Whereas'),
+    { ol: t.recitals.map((r) => ({ text: r, fontSize: 9, alignment: 'justify' })), type: 'upper-alpha', margin: [0, 0, 0, 4] } as Content,
+    { text: 'Now, therefore, the parties agree as follows:', fontSize: 9, italics: true, margin: [0, 2, 0, 4] },
+  ];
+  t.sections.forEach((s, i) => {
+    content.push({ text: `${i + 1}. ${s.title}`, bold: true, fontSize: 9.5, color: INK, margin: [0, 6, 0, 3], headlineLevel: 1 } as Content);
+    for (const p of s.paras) content.push(para(p));
+    if (s.bullets?.length) content.push({ ul: s.bullets.map((b) => ({ text: b, fontSize: 8.5 })), margin: [8, 0, 0, 5] } as Content);
+  });
+  content.push(
+    startPage(sectionTitle('Schedule A: the particulars')),
+    {
+      table: {
+        dontBreakRows: true,
+        widths: [110, '*'],
+        body: t.schedule.map((r) => [{ text: r.label, bold: true, fontSize: 8.5, fillColor: HEAD }, { text: r.value, fontSize: 8.5 }]) as TableCell[][],
+      },
+      layout: gridLayout,
+      margin: [0, 0, 0, 10],
+    } as Content,
+    ...(a.termination ? [{ text: `Ended early on ${fmtIsoDate(isoDate(a.termination.at))} under “Ending the Agreement”; its last day was ${fmtIsoDate(a.termination.endsOn)}.`, style: 'muted', margin: [0, 0, 0, 8] } as Content] : []),
+    {
+      unbreakable: true,
+      stack: [
+        sectionTitle('Signatures'),
+        { text: `${t.closing} By signing, each party confirms it has read and agrees to this Agreement and its Schedule A.`, fontSize: 9, margin: [0, 0, 0, 10] },
+        {
+          columns: [
+            signatureBlock(`FOR ${(business.name?.trim() || 'JoshWorks').toUpperCase()}`, 'The Studio', 'Studio', t.studioSigner, studioSig, studioSig ? made : '', ''),
+            signatureBlock(t.partyLabel.toUpperCase(), a.kind === 'org' || a.kind === 'fund' ? `For ${a.fields['party.name'] || 'the Organization'}` : `The ${t.partyLabel}`, t.partyLabel, t.partySigner, a.signature, a.signedOnline ? isoDate(a.signedOnline.at) : '', signedOnlineNote(a)),
+          ],
+          columnGap: 24,
+        },
+        { text: 'Electronic signatures are as binding as handwritten ones under RA 8792. A signed electronic copy counts as an original.', style: 'muted', margin: [0, 10, 0, 0] },
+      ],
+    } as Content,
+  );
+  return frame({ title: `${agreementTitle(a)} ${a.number}`, business: business.name, footerNote: a.number, letterhead: { frame: 'general' } }, content);
+}
+
+/** The formal notice that ends an agreement early, quoting its clause. */
+export async function buildTerminationNoticePdf(a: Agreement, business: AgreementBusiness) {
+  if (!a.termination) throw new Error(`${a.number} hasn’t been ended early.`);
+  const t = terminationText(a, a.termination, business);
+  const sig = a.useSignature !== false ? business.signature : undefined;
+  const content: Content[] = [
+    { text: 'JOSHWORKS', font: 'Sora', fontSize: 22, color: INK, alignment: 'center' },
+    { text: t.title, font: 'Sora', fontSize: 13, color: TEAL, alignment: 'center', margin: [0, 0, 0, 2] },
+    { text: `${agreementTitle(a)} no. ${a.number}`, style: 'muted', alignment: 'center', margin: [0, 0, 0, 14] },
+    ...t.paras.map((p) => ({ text: p, fontSize: 9.5, alignment: 'justify', margin: [0, 0, 0, 8] }) as Content),
+    { columns: [signatureBlock(`FOR ${(business.name?.trim() || 'JoshWorks').toUpperCase()}`, 'The Studio', 'Studio', business.signatory ?? '', sig, sig ? isoDate(a.termination.at) : '', ''), { text: '' }], columnGap: 24, margin: [0, 12, 0, 0] },
+  ];
+  return frame({ title: `Notice of termination ${a.number}`, business: business.name, footerNote: a.number, letterhead: { frame: 'general' } }, content);
 }
 
 // ----- payout statement (for a designer) -----
@@ -888,7 +961,8 @@ export async function buildPrintQuotePdf(p: PrintJob, discountAmount: number, ct
     {
       ul: [
         t.a4 ? `${t.a4} A4 sheet${t.a4 === 1 ? '' : 's'} (8.27 × 11.69 in). Stickers are cut inside the cutter’s area (${ctx.rates.cutArea.w} × ${ctx.rates.cutArea.h} in), ${ctx.rates.cutArea.gapMm} mm apart; sticker counts are estimates, and custom shapes can fit more or fewer.` : '',
-        `We print once the ${p.downPct}% down payment is in and you approve the proof. Ready in ${lead.min}–${lead.max} working days after that.`,
+        `We start once the ${p.downPct}% down payment is in and you approve the proof. Ready in ${lead.min}–${lead.max} working days after that.`,
+        `The prices on this quote hold for ${PRINT_QUOTE_DAYS} days, until ${fmtIsoDate(addDays(ctx.date, PRINT_QUOTE_DAYS))}.`,
         p.delivery.method === 'courier' ? `Shipped by ${p.delivery.courier || 'courier'} to ${p.delivery.address}, after the balance is paid.` : 'Pick up in Iloilo City; the balance is paid at pickup.',
         p.lines.some((l) => l.kind === 'sheets' || l.kind === 'peel') ? `Minimum order: ${ctx.rates.minSheets} A4 sheets${p.lines.some((l) => l.kind === 'pack') ? `; ${ctx.rates.minPacks} packs per packaging design` : ''}.` : '',
         stickers ? 'Prints can look slightly different from your screen, especially on holo, glitter and transparent stock.' : 'Colors on paper can look slightly different from your screen.',
@@ -913,6 +987,10 @@ export interface PriceListCtx {
   /** Who it's for, when it's sent to someone. */
   preparedFor?: string;
   stickers?: boolean;
+  /** Button pins with their price bands; art prints by size and paper. Both default to on. */
+  pins?: boolean;
+  art?: boolean;
+  /** Everything else on the general printing list. */
   general?: boolean;
 }
 
@@ -920,61 +998,48 @@ export interface PriceListCtx {
 export async function buildPrintPriceListPdf(ctx: PriceListCtx) {
   const r = ctx.rates;
   const withStickers = ctx.stickers !== false;
-  const withGeneral = ctx.general !== false && ctx.shop.products.length > 0;
+  const pins = ctx.pins !== false ? ctx.shop.products.find((p) => p.key === PINS_KEY && p.sizes.length) : undefined;
+  const art = ctx.art !== false ? ctx.shop.products.find((p) => p.key === ART_KEY && p.sizes.length) : undefined;
+  const general = ctx.general !== false ? ctx.shop.products.filter((p) => p.key !== PINS_KEY && p.key !== ART_KEY) : [];
   const kiss = r.cuts.find((c) => c.key === 'kiss');
   const studio = ctx.business.name || 'JoshWorks';
+  const what = [withStickers ? 'sticker printing' : '', pins ? 'button pins' : '', art ? 'art prints' : '', general.length ? 'printing' : ''].filter(Boolean);
+  const listed = what.length > 1 ? `${what.slice(0, -1).join(', ')} and ${what[what.length - 1]}` : (what[0] ?? 'printing');
   const content: Content[] = [
-    { text: 'PRINTING PRICE LIST', style: 'docTitle' },
+    { text: 'PRODUCTION PRICE LIST', style: 'docTitle' },
     {
       text: [
         ctx.preparedFor ? { text: `For ${ctx.preparedFor}. `, bold: true } : '',
-        `${withStickers && withGeneral ? 'Stickers and printing in general' : withStickers ? 'Sticker printing' : 'Printing'} from ${studio}, as of ${fmtIsoDate(ctx.date)}. Prices are in pesos. Send us your files or your idea, and we’ll reply with an exact quote and a proof.`,
+        `${listed.charAt(0).toUpperCase()}${listed.slice(1)} from ${studio}, as of ${fmtIsoDate(ctx.date)}. Prices are in pesos. Send us your files or your idea, and we’ll reply with an exact quote and a proof.`,
       ],
       margin: [0, 0, 0, 10],
       lineHeight: 1.35,
     } as Content,
   ];
-  if (withGeneral) {
-    content.push(sectionTitle('Printing'));
-    for (const p of ctx.shop.products) {
-      const cols = p.options.filter((o) => p.sizes.some((z) => typeof o.prices[z.key] === 'number'));
-      const bulk = p.bulk && p.bulk.minQty > 0 && p.sizes.some((z) => typeof p.bulk!.prices[z.key] === 'number') ? p.bulk : null;
-      content.push(
-        { text: [{ text: p.name, bold: true }, p.sizes.length ? { text: `  ·  from ${peso(fromPrice(p))}`, color: TEAL, bold: true } : ''], margin: [0, 6, 0, 1], headlineLevel: 1 } as Content,
-        ...(p.note || p.minQty ? [{ text: `${p.note}${p.minQty && !p.note.includes(String(p.minQty)) ? ` Minimum ${p.minQty} per order.` : ''}`.trim(), fontSize: 8.5, color: MUTED, margin: [0, 0, 0, 3] } as Content] : []),
-        table(
-          ['*', 'auto', ...(bulk ? ['auto'] : []), ...cols.map(() => 'auto')],
-          [th('Size'), th(bulk ? `Each (${p.minQty || 1}–${bulk.minQty - 1})` : 'Price each', true), ...(bulk ? [th(`Each (${bulk.minQty}+)`, true)] : []), ...cols.map((o) => th(`+ ${o.name}`, true))],
-          p.sizes.map((z) => [
-            td(z.name),
-            td(peso(z.price), true),
-            ...(bulk ? [td(typeof bulk.prices[z.key] === 'number' ? peso(bulk.prices[z.key] as number) : peso(z.price), true)] : []),
-            ...cols.map((o) => td(typeof o.prices[z.key] === 'number' ? `+${peso(o.prices[z.key] as number)}` : '—', true)),
-          ]),
-        ),
-      );
-    }
-    content.push({ text: `Ready in ${ctx.shop.leadDays.min}–${ctx.shop.leadDays.max} working days after you approve the proof.`, fontSize: 8.5, margin: [0, 4, 0, 0] });
-  }
   if (withStickers) {
     content.push(
       sectionTitle('Sticker sheets'),
       { text: `Per A4 sheet (8.27 × 11.69 in), full color${kiss && !kiss.price ? ', kiss cut included' : ''}. Minimum ${r.minSheets} sheets.`, fontSize: 8.5, color: MUTED, margin: [0, 0, 0, 3] },
-      table(['auto', '*', 'auto'], [th('Material'), th(''), th('Per sheet', true)], r.materials.map((m) => [td(m.group), td(m.name), td(peso(m.price), true)])),
     );
+    // The rate card's table: each material's sheet price at every discount tier.
+    const tiers = volumeTiers(r);
+    const band = (i: number) => (i < tiers.length - 1 ? `${tiers[i].sheets}–${tiers[i + 1].sheets - 1}` : `${tiers[i].sheets}+`);
+    content.push(
+      table(
+        ['auto', '*', 'auto', ...tiers.map(() => 'auto')],
+        [th('Material'), th(''), th(tiers.length ? `${Math.min(r.minSheets, tiers[0].sheets - 1)}–${tiers[0].sheets - 1} sheets` : 'Per sheet', true), ...tiers.map((t, i) => th(`${band(i)} (−${t.pct}%)`, true))],
+        r.materials.map((m) => [td(m.group), td(m.name), td(peso(m.price), true), ...tiers.map((t) => td(peso(discountedSheet(m.price, t.pct)), true))]),
+      ),
+    );
+    if (tiers.length)
+      content.push({
+        text: `Volume discount: every design’s sheets in one order count together, sticker sheets and peel-off sheets alike. It comes off the sheet price only; cuts, packaging and illustration stay full price.${tiers.length ? ` Over ${tiers[tiers.length - 1].sheets * 2} sheets? Ask us for a quote.` : ''}`,
+        fontSize: 8.5,
+        color: MUTED,
+        margin: [0, 3, 0, 0],
+      });
     const extras = r.cuts.filter((c) => c.price > 0);
     if (extras.length) content.push({ text: 'Cutting', style: 'h3' }, table(['*', 'auto'], [th('Cut'), th('Per sheet', true)], extras.map((c) => [td(c.name), td(`+${peso(c.price)}`, true)])));
-    const tiers = volumeTiers(r);
-    if (tiers.length)
-      content.push(
-        { text: 'Volume discount on sheets', style: 'h3' },
-        { text: 'Off the sticker sheets and peel-off sheets in one order. Every design counts together; packaging and illustration are not discounted.', fontSize: 8.5, color: MUTED, margin: [0, 0, 0, 3] },
-        table(
-          ['*', 'auto'],
-          [th('A4 sheets in one order'), th('Off the sheets', true)],
-          tiers.map((t, i) => [td(i < tiers.length - 1 ? `${t.sheets}–${tiers[i + 1].sheets - 1}` : `${t.sheets} or more`), td(`${t.pct}%`, true)]),
-        ),
-      );
     if (r.stickerSizes.length)
       content.push(
         { text: 'How many stickers fit on one A4', style: 'h3' },
@@ -1013,16 +1078,69 @@ export async function buildPrintPriceListPdf(ctx: PriceListCtx) {
     }
     content.push({ text: `Stickers are ready in ${r.leadDays.min}–${r.leadDays.max} working days after you approve the proof.`, fontSize: 8.5, margin: [0, 4, 0, 0] });
   }
+  const ready = (d: { min: number; max: number } | undefined) => ({ text: `Ready in ${(d ?? ctx.shop.leadDays).min}–${(d ?? ctx.shop.leadDays).max} working days after you approve the proof.`, fontSize: 8.5, margin: [0, 4, 0, 0] }) as Content;
+  if (pins) {
+    const head = bandsOf(pins, pins.sizes[0].key);
+    content.push(
+      sectionTitle('Button pins'),
+      { text: pins.note, fontSize: 8.5, color: MUTED, margin: [0, 0, 0, 3] },
+      table(
+        ['*', ...head.map(() => 'auto')],
+        [th('Size, per pin'), ...head.map((b) => th(`${b.label} pcs`, true))],
+        pins.sizes.map((z) => [td(z.name), ...bandsOf(pins, z.key).map((b) => td(peso(b.price), true))]),
+      ),
+      ready(pins.leadDays),
+    );
+  }
+  if (art) {
+    const stocks = art.options.filter((o) => o.group === 'stock');
+    const twice = art.options.find((o) => o.times);
+    content.push(
+      sectionTitle('Art prints'),
+      { text: `${art.note}${twice ? ` ${twice.name}.` : ''}`, fontSize: 8.5, color: MUTED, margin: [0, 0, 0, 3] },
+      table(
+        ['*', 'auto', 'auto', ...stocks.map(() => 'auto')],
+        [th('Size, per copy'), th('Minimum', true), th('Standard', true), ...stocks.map((o) => th(o.name.split(',')[0], true))],
+        art.sizes.map((z) => {
+          const opts = optionsFor(art, z.key);
+          return [td(z.name), td(z.minQty ?? '—', true), td(peso(z.price), true), ...stocks.map((o) => { const x = opts.find((y) => y.key === o.key); return td(x ? peso(z.price + x.price) : '—', true); })];
+        }),
+      ),
+      ready(art.leadDays),
+    );
+  }
+  if (general.length) {
+    content.push(sectionTitle('Printing'));
+    for (const p of general) {
+      const cols = p.options.filter((o) => !o.times && p.sizes.some((z) => typeof o.prices[z.key] === 'number'));
+      const bands = tiersOf(p).length ? p.sizes.map((z) => bandsOf(p, z.key)) : [];
+      const head = bands.find((b) => b.length > 1) ?? [];
+      content.push(
+        { text: [{ text: p.name, bold: true }, p.sizes.length ? { text: `  ·  from ${peso(fromPrice(p))}`, color: TEAL, bold: true } : ''], margin: [0, 6, 0, 1], headlineLevel: 1 } as Content,
+        ...(p.note || p.minQty ? [{ text: `${p.note}${p.minQty && !p.note.includes(String(p.minQty)) ? ` Minimum ${p.minQty} per order.` : ''}`.trim(), fontSize: 8.5, color: MUTED, margin: [0, 0, 0, 3] } as Content] : []),
+        table(
+          ['*', ...(head.length ? head.map(() => 'auto') : ['auto']), ...cols.map(() => 'auto')],
+          [th('Size'), ...(head.length ? head.map((b) => th(`Each (${b.label})`, true)) : [th('Price each', true)]), ...cols.map((o) => th(`+ ${o.name}`, true))],
+          p.sizes.map((z, i) => [
+            td(z.name),
+            ...(head.length ? head.map((_, j) => td(bands[i]?.[j] ? peso(bands[i][j].price) : '—', true)) : [td(peso(z.price), true)]),
+            ...cols.map((o) => td(typeof o.prices[z.key] === 'number' ? `+${peso(o.prices[z.key] as number)}` : '—', true)),
+          ]),
+        ),
+      );
+    }
+    content.push(ready(undefined));
+  }
   content.push(sectionTitle('How to order'), {
     ul: [
       'Message us your files (or your idea), the size and how many you need. We reply with a quote and a proof.',
       `We start once you approve the proof and the ${r.downPct}% down payment is in; the balance is paid at pickup or before we ship.`,
       'Pick up in Iloilo City, or we ship by courier (the courier fee is added).',
       'Need it designed? Ask us: layout and design are quoted separately.',
-      'Prices can change without notice; your quote holds the price for your order.',
+      `Prices can change without notice; a quote holds its prices for ${PRINT_QUOTE_DAYS} days.`,
     ],
     fontSize: 8.5,
   } as Content);
   content.push(...paymentDetails(ctx.payMethods, ctx.business.paymentDetails));
-  return frame({ title: 'Printing price list', business: ctx.business.name, footerNote: `Prices as of ${fmtIsoDate(ctx.date)}`, letterhead: { frame: 'merch', cover: true } }, content);
+  return frame({ title: 'Production price list', business: ctx.business.name, footerNote: `Prices as of ${fmtIsoDate(ctx.date)}`, letterhead: { frame: 'merch', cover: true } }, content);
 }

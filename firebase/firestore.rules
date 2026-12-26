@@ -37,6 +37,9 @@ rules_version = '2';
 //   designer — content (posts, comments, ideas, caption blocks, trends, hooks, reports, results) and job
 //              progress; reads the team, clients, campaigns, funnels and jobs; reads only their own
 //              earnings and payouts, and reads and edits only their own payout details
+//   temporary designer (designer with temp: true) — one project between two dates (from, until):
+//              only its jobs, their progress and clients (jobs, clients lists in the access entry) and
+//              the posts assigned to them, plus their own pay; nothing outside the dates
 // Prices, quotes, contracts, invoices, client payments and expenses are owner/manager only;
 // designers never receive them.
 // Nothing is hard-deleted (the app writes tombstones), and a write can never replace a
@@ -182,24 +185,29 @@ service cloud.firestore {
       function isCreator(ws) {
         return signedIn() && exists(wsDoc(ws)) && get(wsDoc(ws)).data.ownerUid == request.auth.uid;
       }
-      // The owner's access entry for this sign-in: active, and made for this very login
-      // (or, for entries from before logins were made in the app, a verified email).
-      function hasAccess(ws) {
-        return signedIn() && exists(accessPath(ws)) && get(accessPath(ws)).data.active == true
-          && (get(accessPath(ws)).data.get('uid', '') == request.auth.uid
-            || (get(accessPath(ws)).data.get('uid', '') == '' && request.auth.token.email_verified == true));
+      // The owner's access entry for this sign-in: active, made for this very login (or, for
+      // entries from before logins were made in the app, a verified email), and for a temporary
+      // designer, between the first and last day of their project (from, until).
+      function entryOk(a) {
+        return a.active == true
+          && (a.get('uid', '') == request.auth.uid || (a.get('uid', '') == '' && request.auth.token.email_verified == true))
+          && (!('until' in a) || (request.time >= a.from && request.time < a.until));
       }
-      function role(ws) {
-        return get(accessPath(ws)).data.role;
+      function hasAccess(ws) {
+        return signedIn() && exists(accessPath(ws)) && entryOk(get(accessPath(ws)).data);
+      }
+      // Checked once per question (each role check reads the entry a single time).
+      function hasRole(ws, roles) {
+        return hasAccess(ws) && get(accessPath(ws)).data.role in roles;
       }
       function isOwner(ws) {
-        return isCreator(ws) || (hasAccess(ws) && role(ws) == 'owner');
+        return isCreator(ws) || hasRole(ws, ['owner']);
       }
       function isManager(ws) {
-        return isOwner(ws) || (hasAccess(ws) && role(ws) == 'manager');
+        return isCreator(ws) || hasRole(ws, ['owner', 'manager']);
       }
       function isTeam(ws) {
-        return isManager(ws) || (hasAccess(ws) && role(ws) == 'designer');
+        return isCreator(ws) || hasRole(ws, ['owner', 'manager', 'designer']);
       }
       // The team member this sign-in belongs to (set by the owner in the access list).
       function myMemberId(ws) {
@@ -207,6 +215,22 @@ service cloud.firestore {
       }
       function isMe(ws, memberId) {
         return hasAccess(ws) && memberId == myMemberId(ws);
+      }
+      // Temporary designers (designer entries with temp: true) see only their project.
+      function isTemp(ws) {
+        return get(accessPath(ws)).data.get('temp', false) == true;
+      }
+      // The studio's own team: everyone with access but temporary designers.
+      function isCrew(ws) {
+        return isCreator(ws) || (hasRole(ws, ['owner', 'manager', 'designer']) && !isTemp(ws));
+      }
+      // A temporary designer's project: its jobs (and their progress) and clients, one by one.
+      function onProject(ws, key, id) {
+        return hasRole(ws, ['designer']) && isTemp(ws) && id in get(accessPath(ws)).data.get(key, []);
+      }
+      // A post assigned to this temporary designer (the app asks with assignees array-contains them).
+      function myPost(ws, data) {
+        return hasRole(ws, ['designer']) && isTemp(ws) && myMemberId(ws) in data.assignees;
       }
       // Last change wins: an update must not be older than what is stored.
       function notOlder() {
@@ -256,21 +280,22 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // Clients, campaigns and funnels: the team reads; owner and managers write.
+      // Clients, campaigns and funnels: the team reads (a temporary designer, only their project's
+      // clients); owner and managers write.
       match /t_clients/{id} {
-        allow read: if isTeam(ws);
+        allow read: if isCrew(ws) || onProject(ws, 'clients', id);
         allow create: if isManager(ws);
         allow update: if isManager(ws) && notOlder();
         allow delete: if false;
       }
       match /t_campaigns/{id} {
-        allow read: if isTeam(ws);
+        allow read: if isCrew(ws);
         allow create: if isManager(ws);
         allow update: if isManager(ws) && notOlder();
         allow delete: if false;
       }
       match /t_funnels/{id} {
-        allow read: if isTeam(ws);
+        allow read: if isCrew(ws);
         allow create: if isManager(ws);
         allow update: if isManager(ws) && notOlder();
         allow delete: if false;
@@ -297,6 +322,12 @@ service cloud.firestore {
         allow update: if isManager(ws) && notOlder();
         allow delete: if false;
       }
+      // Agreements with temporary designers, artists and partner organizations (they hold the pay).
+      match /t_agreements/{id} {
+        allow read, create: if isManager(ws);
+        allow update: if isManager(ws) && notOlder();
+        allow delete: if false;
+      }
       match /t_jobMoney/{id} {
         allow read, create: if isManager(ws);
         allow update: if isManager(ws) && notOlder();
@@ -318,17 +349,19 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // Jobs: the team reads; owner and managers plan them (client, dates, team, brief).
+      // Jobs: the team reads (a temporary designer, only their project's); owner and managers
+      // plan them (client, dates, team, brief) and approve the finished work.
       match /t_jobs/{id} {
-        allow read: if isTeam(ws);
+        allow read: if isCrew(ws) || onProject(ws, 'jobs', id);
         allow create: if isManager(ws);
         allow update: if isManager(ws) && notOlder();
         allow delete: if false;
       }
-      // Job progress (status, revisions, delivery checklist, links): the whole team updates it.
+      // Job progress (status, revisions, delivery checklist, links): the whole team updates it;
+      // a temporary designer, only their project's (its id is the job's).
       match /t_jobProgress/{id} {
-        allow read, create: if isTeam(ws);
-        allow update: if isTeam(ws) && notOlder();
+        allow read, create: if isCrew(ws) || onProject(ws, 'jobs', id);
+        allow update: if (isCrew(ws) || onProject(ws, 'jobs', id)) && notOlder();
         allow delete: if false;
       }
 
@@ -355,45 +388,47 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // Content: the whole team reads and writes.
+      // Content: the studio's team reads and writes. A temporary designer reads and works only the
+      // posts assigned to them, and nothing else of the content plan.
       match /t_posts/{id} {
-        allow read, create: if isTeam(ws);
-        allow update: if isTeam(ws) && notOlder();
+        allow read: if isCrew(ws) || myPost(ws, resource.data);
+        allow create: if isCrew(ws) || myPost(ws, request.resource.data);
+        allow update: if (isCrew(ws) || (myPost(ws, resource.data) && myPost(ws, request.resource.data))) && notOlder();
         allow delete: if false;
       }
       match /t_comments/{id} {
-        allow read, create: if isTeam(ws);
-        allow update: if isTeam(ws) && notOlder();
+        allow read, create: if isCrew(ws);
+        allow update: if isCrew(ws) && notOlder();
         allow delete: if false;
       }
       match /t_ideas/{id} {
-        allow read, create: if isTeam(ws);
-        allow update: if isTeam(ws) && notOlder();
+        allow read, create: if isCrew(ws);
+        allow update: if isCrew(ws) && notOlder();
         allow delete: if false;
       }
       match /t_snippets/{id} {
-        allow read, create: if isTeam(ws);
-        allow update: if isTeam(ws) && notOlder();
+        allow read, create: if isCrew(ws);
+        allow update: if isCrew(ws) && notOlder();
         allow delete: if false;
       }
       match /t_trends/{id} {
-        allow read, create: if isTeam(ws);
-        allow update: if isTeam(ws) && notOlder();
+        allow read, create: if isCrew(ws);
+        allow update: if isCrew(ws) && notOlder();
         allow delete: if false;
       }
       match /t_hooks/{id} {
-        allow read, create: if isTeam(ws);
-        allow update: if isTeam(ws) && notOlder();
+        allow read, create: if isCrew(ws);
+        allow update: if isCrew(ws) && notOlder();
         allow delete: if false;
       }
       match /t_reports/{id} {
-        allow read, create: if isTeam(ws);
-        allow update: if isTeam(ws) && notOlder();
+        allow read, create: if isCrew(ws);
+        allow update: if isCrew(ws) && notOlder();
         allow delete: if false;
       }
       match /t_metrics/{id} {
-        allow read, create: if isTeam(ws);
-        allow update: if isTeam(ws) && notOlder();
+        allow read, create: if isCrew(ws);
+        allow update: if isCrew(ws) && notOlder();
         allow delete: if false;
       }
 

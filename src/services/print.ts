@@ -7,7 +7,7 @@ import { exactPct } from '../domain/posFeed';
 import { jobBalance } from '../domain/money';
 import {
   DEFAULT_PRINT_SHOP,
-  PRINT_STAGE_LABEL, STAGE_STATUS, addWorkingDays, leadDaysFor, lineTotal, printKind, printStage, printTitle, printTotals, ratesFrom, shopFrom, type PrintStage,
+  PRINT_STAGE_LABEL, STAGE_STATUS, addWorkingDays, tiersOf, leadDaysFor, lineTotal, printKind, printStage, printTitle, printTotals, ratesFrom, shopFrom, type PrintStage,
 } from '../domain/print';
 import { nextJobNo, saveProgress } from './jobs';
 import { blankClient } from './clients';
@@ -271,11 +271,25 @@ export async function savePrintShop(shop: PrintShop): Promise<void> {
     if (!p.name.trim()) throw new Error('Every product needs a name.');
     if (!p.sizes.length) throw new Error(`${p.name}: add at least one size.`);
     if (p.sizes.some((x) => !x.name.trim())) throw new Error(`${p.name}: every size needs a name.`);
+    const bands = tiersOf(p);
+    if (bands.some((t) => t.minQty <= Math.max(1, p.minQty || 1))) throw new Error(`${p.name}: each price band starts above the minimum of ${Math.max(1, p.minQty || 1)}.`);
+    if (new Set(bands.map((t) => t.minQty)).size < bands.length) throw new Error(`${p.name}: two price bands start at the same number.`);
   }
   await setSetting('printShop', {
     ...clean,
     version: Math.max(clean.version ?? 1, DEFAULT_PRINT_SHOP.version ?? 1),
-    products: clean.products.map((p) => ({ ...p, name: p.name.trim(), note: p.note.trim(), sizes: p.sizes.map((x) => ({ ...x, name: x.name.trim() })), options: p.options.filter((o) => o.name.trim()).map((o) => ({ ...o, name: o.name.trim() })) })),
+    // Bands lowest first; an old single bulk price is saved as a band.
+    products: clean.products.map(({ bulk, tiers, ...p }) => {
+      const bands = tiersOf({ tiers, bulk });
+      return {
+        ...p,
+        name: p.name.trim(),
+        note: p.note.trim(),
+        sizes: p.sizes.map((x) => ({ ...x, name: x.name.trim() })),
+        options: p.options.filter((o) => o.name.trim()).map((o) => ({ ...o, name: o.name.trim() })),
+        ...(bands.length ? { tiers: bands } : {}),
+      };
+    }),
   });
   await audit('price', 'settings', 'printShop', 'Saved the general printing prices');
 }
@@ -288,7 +302,10 @@ export async function readDevicePosRates(): Promise<PrintRates | null> {
     await pos.open();
     if (!pos.tables.some((t) => t.name === 'settings')) return null;
     const row = (await pos.table('settings').get('printRates')) as { value?: unknown; deleted?: 0 | 1 } | undefined;
-    return row && row.deleted !== 1 && row.value ? ratesFrom(row.value) : null;
+    if (!row || row.deleted === 1 || !row.value) return null;
+    // The POS keeps its button pin prices on its rate card (from version 3); Studio prices pins on its own list.
+    const { pins: _pins, ...rates } = ratesFrom(row.value) as PrintRates & { pins?: unknown };
+    return rates;
   } catch {
     return null;
   } finally {

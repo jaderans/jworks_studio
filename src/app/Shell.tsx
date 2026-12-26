@@ -62,7 +62,19 @@ export const SECTIONS: Section[] = [
       { to: '/jobs/workload', label: 'Workload' },
     ],
   },
-  { id: 'printing', label: 'Printing', short: 'Printing', icon: Printer, perm: 'money', to: '/printing', match: ['/printing'] },
+  {
+    id: 'production',
+    label: 'Production',
+    icon: Printer,
+    perm: 'money',
+    to: '/production',
+    match: ['/production', '/printing'],
+    tabs: [
+      { to: '/production', label: 'Orders', end: true },
+      { to: '/production/products', label: 'Products & rates' },
+      { to: '/production/prices', label: 'Price list' },
+    ],
+  },
   { id: 'clients', label: 'Clients', icon: Contact, perm: 'clients', to: '/clients', match: ['/clients'] },
   {
     id: 'money',
@@ -92,6 +104,7 @@ export const SECTIONS: Section[] = [
     tabs: [
       { to: '/docs/quotes', label: 'Quotes' },
       { to: '/docs/contracts', label: 'Contracts' },
+      { to: '/docs/agreements', label: 'Agreements' },
       { to: '/docs/prices', label: 'Price list' },
       { to: '/docs/templates', label: 'Contract templates' },
       { to: '/docs/rates', label: 'Team rates' },

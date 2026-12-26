@@ -1,6 +1,6 @@
 import { roundUpTo, sum, toCents, type Cents } from '../lib/money';
 import { addDays } from '../lib/time';
-import type { CutArea, IllustrationTier, JobStatus, PackSize, PrintDelivery, PrintJob, PrintLine, PrintProduct, PrintRates, PrintShop, StickerPreset, VolumeTier } from '../db/types';
+import type { CutArea, IllustrationTier, JobStatus, PackSize, PrintDelivery, PrintJob, PrintLine, PrintProduct, PrintRates, PrintShop, PriceTier, StickerPreset, VolumeTier } from '../db/types';
 
 /**
  * The sticker printing service, the same as JoshWorks POS → Services, for
@@ -89,32 +89,112 @@ export const DEFAULT_PRINT_RATES: PrintRates = {
       },
     ],
   },
-  // December 2026 (Studio only): from 15 A4 sheets in one order, up to 15% off at 50.
+  // Sticker & Pins rate card 2026, Bulk Discounts: off the sheet price (cuts stay full price), counted by every
+  // A4 sheet in one order, materials and designs together.
   volume: [
     { sheets: 15, pct: 5 },
-    { sheets: 20, pct: 6 },
-    { sheets: 25, pct: 7 },
-    { sheets: 30, pct: 8 },
-    { sheets: 35, pct: 9 },
-    { sheets: 40, pct: 10 },
-    { sheets: 45, pct: 12 },
-    { sheets: 50, pct: 15 },
+    { sheets: 20, pct: 10 },
+    { sheets: 30, pct: 15 },
+    { sheets: 40, pct: 20 },
+    { sheets: 50, pct: 25 },
   ],
 };
+
+/** The tiers of December 22, 2026 (5% at 15 sheets up to 15% at 50): a rate card still on them takes the rate card's tiers. */
+const VOLUME_V2: VolumeTier[] = [
+  { sheets: 15, pct: 5 },
+  { sheets: 20, pct: 6 },
+  { sheets: 25, pct: 7 },
+  { sheets: 30, pct: 8 },
+  { sheets: 35, pct: 9 },
+  { sheets: 40, pct: 10 },
+  { sheets: 45, pct: 12 },
+  { sheets: 50, pct: 15 },
+];
+const sameTiers = (a: readonly VolumeTier[] | undefined, b: readonly VolumeTier[]) => !!a && a.length === b.length && a.every((t, i) => t.sheets === b[i].sheets && t.pct === b[i].pct);
 
 // ----- general printing (Studio only) -----
 
 /** Prices for one size of each option: size key → price, from the same list of sizes. */
 const by = (sizes: string[], prices: number[]): Record<string, number> => Object.fromEntries(sizes.map((k, i) => [k, P(prices[i])]));
 
+/** Button pins, Sticker & Pins rate card 2026: per piece, at least 10 of a design; the band is set by every pin of one size in the order. */
+const PINS: PrintProduct = {
+  key: 'button-pins',
+  name: 'Button pins',
+  note: 'Round metal button pins made in-house: printed insert under a clear mylar top, metal shell with a safety-pin back, pressed and checked one by one. Matte or glossy included; glitter, holo and prismatic on request. At least 10 of each design; the price band is set by the pins of one size in the order, every design together (60 pins across four designs pay the 51–100 rate).',
+  sizes: [
+    { key: '58mm', name: '58 mm (2¼ in)', price: P(35) },
+    { key: '44mm', name: '44 mm (1¾ in)', price: P(30) },
+    { key: '32mm', name: '32 mm (1¼ in)', price: P(25) },
+  ],
+  options: [],
+  minQty: 10,
+  leadDays: { min: 2, max: 5 },
+  tiers: [
+    { minQty: 20, prices: by(['58mm', '44mm', '32mm'], [32, 27, 22]) },
+    { minQty: 51, prices: by(['58mm', '44mm', '32mm'], [29, 24, 19]) },
+    { minQty: 101, prices: by(['58mm', '44mm', '32mm'], [27, 22, 17]) },
+    { minQty: 251, prices: by(['58mm', '44mm', '32mm'], [25, 20, 15]) },
+  ],
+};
+
+const ART_SIZES = ['card', '3x3', '4x4', '4r', '5r', '6r', 'a5', '8x11', 'a4'];
+/** Art prints, Sticker & Pins rate card 2026: per copy on heavy stock, each size with its own minimum. */
+const ART_PRINTS: PrintProduct = {
+  key: 'art-prints',
+  name: 'Art prints',
+  note: 'Illustration and photo prints on heavy stock, trimmed to size. Standard: 250 gsm matte cardstock, non-laminated. Premium: 250 gsm cardstock, laminated matte or glossy. Textured: textured matte stock, non-laminated. Priced per copy: mix designs freely, at least 2 copies each; the minimum applies per size. Custom sizes on request.',
+  sizes: [
+    { key: 'card', name: 'Card · 2.125 × 3.37 in', price: P(8), minQty: 30 },
+    { key: '3x3', name: '3 × 3 in', price: P(9), minQty: 30 },
+    { key: '4x4', name: '4 × 4 in', price: P(12), minQty: 25 },
+    { key: '4r', name: '4R · 4 × 6 in', price: P(16), minQty: 15 },
+    { key: '5r', name: '5R · 5 × 7 in', price: P(22), minQty: 12 },
+    { key: '6r', name: '6R · 6 × 8 in', price: P(30), minQty: 10 },
+    { key: 'a5', name: 'A5 · 5.8 × 8.3 in', price: P(32), minQty: 10 },
+    { key: '8x11', name: '8 × 11 in', price: P(48), minQty: 6 },
+    { key: 'a4', name: 'A4 · 8.3 × 11.7 in', price: P(55), minQty: 5 },
+  ],
+  // Premium and textured are what each costs over standard (card ₱12 − ₱8 = +₱4).
+  options: [
+    { key: 'premium', name: 'Premium stock, laminated', group: 'stock', prices: by(ART_SIZES, [4, 4, 5, 6, 8, 10, 12, 18, 20]) },
+    { key: 'textured', name: 'Textured stock', group: 'stock', prices: by(ART_SIZES, [4, 4, 5, 6, 8, 12, 12, 20, 23]) },
+    { key: 'back-to-back', name: 'Printed back to back (2× the rate)', times: 2, prices: by(ART_SIZES, ART_SIZES.map(() => 0)) },
+  ],
+  minQty: 2,
+  leadDays: { min: 2, max: 5 },
+};
+
+/** How long a production quote holds its prices (the Sticker & Pins rate card 2026). */
+export const PRINT_QUOTE_DAYS = 30;
+
+/** The products that are their own order type in Production, beside sticker printing and general printing. */
+export const PINS_KEY = 'button-pins';
+export const ART_KEY = 'art-prints';
+
+/** What kind of order a line makes: stickers, button pins, art prints, general printing, or none (extras, the discount). */
+export type OrderType = 'stickers' | 'pins' | 'art' | 'print';
+export const ORDER_TYPE_LABEL: Record<OrderType, string> = { stickers: 'Sticker printing', pins: 'Button pins', art: 'Art prints', print: 'General printing' };
+export function lineType(l: Pick<PrintLine, 'kind' | 'product'>): OrderType | null {
+  if (l.kind === 'sheets' || l.kind === 'peel' || l.kind === 'pack' || l.kind === 'illustration') return 'stickers';
+  if (l.kind !== 'print') return null;
+  return l.product === PINS_KEY ? 'pins' : l.product === ART_KEY ? 'art' : 'print';
+}
+/** The order types of an order, in the order Production lists them. */
+export const orderTypes = (lines: readonly Pick<PrintLine, 'kind' | 'product'>[]): OrderType[] => {
+  const have = new Set(lines.map(lineType));
+  return (['stickers', 'pins', 'art', 'print'] as const).filter((t) => have.has(t));
+};
+
 /**
  * General printing: what the studio prints besides stickers. Business card ₱7.50, laminated A4 print ₱70
  * (₱20 + ₱30 photo paper + ₱20 laminate), name tag ₱3 and menu board ₱150 are the studio's own order
  * prices (December 2026); sintra board + stand is +₱100 on an A4 board. The rest are estimates for the
- * owner to check (Printing → Printing prices).
+ * owner to check (Production → Products & rates).
  */
 export const DEFAULT_PRINT_SHOP: PrintShop = {
-  version: 2,
+  version: 3,
   leadDays: { min: 1, max: 3 },
   products: [
     {
@@ -203,20 +283,8 @@ export const DEFAULT_PRINT_SHOP: PrintShop = {
       options: [{ key: 'laminated', name: 'Laminated', prices: by(['a4'], [20]) }],
       minQty: 0,
     },
-    // Version 2 (December 2026): button pins at the studio's own prices, and small print merch (estimates).
-    {
-      key: 'button-pins',
-      name: 'Button pins',
-      note: 'Round pin-back buttons, full color, made in-house. At least 10 per order; the bulk price is for 100 or more of one size.',
-      sizes: [
-        { key: '58mm', name: '58 mm (2.25 in)', price: P(35) },
-        { key: '44mm', name: '44 mm (1.75 in)', price: P(30) },
-        { key: '32mm', name: '32 mm (1.25 in)', price: P(25) },
-      ],
-      options: [],
-      minQty: 10,
-      bulk: { minQty: 100, prices: by(['58mm', '44mm', '32mm'], [25, 20, 15]) },
-    },
+    // Sticker & Pins rate card 2026, Button Pins: five bands, set by the pins of one size in the order.
+    PINS,
     {
       key: 'bookmarks',
       name: 'Bookmarks',
@@ -261,57 +329,147 @@ export const DEFAULT_PRINT_SHOP: PrintShop = {
       options: [{ key: 'string', name: 'String or twine', prices: by(['tag'], [2]) }],
       minQty: 0,
     },
+    // Version 3: art prints from the Sticker & Pins rate card.
+    ART_PRINTS,
   ],
 };
 
 /** Products each version of the starting list added: a list saved before that version gets them. */
-const ADDED_IN: Record<number, string[]> = { 2: ['button-pins', 'bookmarks', 'photocards', 'postcards', 'inserts'] };
+const ADDED_IN: Record<number, string[]> = { 2: ['button-pins', 'bookmarks', 'photocards', 'postcards', 'inserts'], 3: ['art-prints'] };
+
+/** Button pins as version 2 had them (one bulk price from 100): a list still on them takes the five bands. */
+const PINS_V2 = { sizes: [P(35), P(30), P(25)], bulk: { minQty: 100, prices: [P(25), P(20), P(15)] } };
+const pinsV2 = (p: PrintProduct) =>
+  p.key === 'button-pins' &&
+  p.sizes.length === 3 &&
+  p.sizes.every((z, i) => z.price === PINS_V2.sizes[i]) &&
+  p.bulk?.minQty === PINS_V2.bulk.minQty &&
+  p.sizes.every((z, i) => p.bulk!.prices[z.key] === PINS_V2.bulk.prices[i]) &&
+  !(p.tiers ?? []).length;
 
 /** A saved general printing list, with every part the Studio needs. */
 export function shopFrom(stored: unknown): PrintShop {
   if (!stored || typeof stored !== 'object') return DEFAULT_PRINT_SHOP;
   const s = stored as Partial<PrintShop>;
   if (!Array.isArray(s.products)) return { ...DEFAULT_PRINT_SHOP, ...s, leadDays: s.leadDays ?? DEFAULT_PRINT_SHOP.leadDays, products: DEFAULT_PRINT_SHOP.products, version: DEFAULT_PRINT_SHOP.version };
-  const products = s.products.map((p) => ({ ...p, sizes: p.sizes ?? [], options: p.options ?? [], minQty: p.minQty ?? 0, note: p.note ?? '' }));
+  const products = s.products.map((p): PrintProduct => {
+    const q = { ...p, sizes: p.sizes ?? [], options: p.options ?? [], minQty: p.minQty ?? 0, note: p.note ?? '' };
+    if ((s.version ?? 1) < 3 && pinsV2(q)) return PINS;
+    // A single bulk price from before version 3 is one band.
+    if (!q.tiers && q.bulk && q.bulk.minQty > 0) {
+      const { bulk, ...rest } = q;
+      return { ...rest, tiers: [{ minQty: bulk.minQty, prices: bulk.prices }] };
+    }
+    return q;
+  });
   // Products added since the list was saved; ones the owner removed later stay removed.
   for (const [v, keys] of Object.entries(ADDED_IN))
     if ((s.version ?? 1) < Number(v)) for (const k of keys) if (!products.some((p) => p.key === k)) products.push(DEFAULT_PRINT_SHOP.products.find((p) => p.key === k)!);
   return { ...DEFAULT_PRINT_SHOP, ...s, leadDays: s.leadDays ?? DEFAULT_PRINT_SHOP.leadDays, products, version: Math.max(s.version ?? 1, DEFAULT_PRINT_SHOP.version ?? 1) };
 }
 
-/** The bulk price of a size, when an order of this many pieces gets it. */
-export function bulkPrice(p: PrintProduct, sizeKey: string, qty: number): Cents | null {
-  const v = p.bulk && p.bulk.minQty > 0 && qty >= p.bulk.minQty ? p.bulk.prices[sizeKey] : null;
-  return typeof v === 'number' ? v : null;
+/** A product's price bands that count, lowest first (a pre-version-3 bulk price is one band). */
+export function tiersOf(p: Pick<PrintProduct, 'tiers' | 'bulk'>): PriceTier[] {
+  const list = p.tiers?.length ? p.tiers : p.bulk && p.bulk.minQty > 0 ? [{ minQty: p.bulk.minQty, prices: p.bulk.prices }] : [];
+  return [...list].filter((t) => t.minQty > 0).sort((a, b) => a.minQty - b.minQty);
 }
 
-/** The options a size offers, with what each adds to one piece. */
-export function optionsFor(p: PrintProduct, sizeKey: string): { key: string; name: string; price: Cents }[] {
-  return p.options.flatMap((o) => {
-    const price = o.prices[sizeKey];
-    return typeof price === 'number' ? [{ key: o.key, name: o.name, price }] : [];
+/** The bands of one size as the rate card shows them: "10–19" ₱35, "20–50" ₱32 … "251+" ₱25. */
+export function bandsOf(p: PrintProduct, sizeKey: string): { from: number; to: number | null; label: string; price: Cents }[] {
+  const size = p.sizes.find((z) => z.key === sizeKey);
+  if (!size) return [];
+  const steps = [{ from: Math.max(1, p.minQty || 1), price: size.price }, ...tiersOf(p).flatMap((t) => (typeof t.prices[sizeKey] === 'number' ? [{ from: t.minQty, price: t.prices[sizeKey] as Cents }] : []))];
+  return steps.map((b, i) => {
+    const to = i + 1 < steps.length ? steps[i + 1].from - 1 : null;
+    return { from: b.from, to, label: to === null ? `${b.from}+` : `${b.from}–${to}`, price: b.price };
   });
 }
 
-/** A general printing line: the size's price plus every chosen option, for each piece. */
-export function generalLine(shop: PrintShop, productKey: string, sizeKey: string, optionKeys: readonly string[], qty: number): PrintLine | null {
+/** The band an order with this many pieces of one size reaches; null below the first band. */
+export function bandFor(p: PrintProduct, sizeKey: string, qty: number): { label: string; price: Cents } | null {
+  const bands = bandsOf(p, sizeKey);
+  if (bands.length < 2) return null;
+  let hit: (typeof bands)[number] | null = null;
+  for (const b of bands) if (qty >= b.from) hit = b;
+  return hit && hit !== bands[0] ? hit : null;
+}
+
+/** The bulk price of a size, when an order of this many pieces gets one. */
+export function bulkPrice(p: PrintProduct, sizeKey: string, qty: number): Cents | null {
+  return bandFor(p, sizeKey, qty)?.price ?? null;
+}
+
+/** The options a size offers, with what each adds to one piece (or multiplies it by). */
+export function optionsFor(p: PrintProduct, sizeKey: string): { key: string; name: string; price: Cents; times?: number; group?: string }[] {
+  return p.options.flatMap((o) => {
+    const price = o.prices[sizeKey];
+    return typeof price === 'number' ? [{ key: o.key, name: o.name, price, ...(o.times ? { times: o.times } : {}), ...(o.group ? { group: o.group } : {}) }] : [];
+  });
+}
+
+/** The options picked, keeping one per group (one paper stock): the first one picked wins. */
+export function pickOptions(p: PrintProduct, sizeKey: string, optionKeys: readonly string[]) {
+  const seen = new Set<string>();
+  return optionsFor(p, sizeKey).filter((o) => {
+    if (!optionKeys.includes(o.key)) return false;
+    if (!o.group) return true;
+    if (seen.has(o.group)) return false;
+    seen.add(o.group);
+    return true;
+  });
+}
+
+/**
+ * A general printing line: the size's price (its band's price when the order has enough of that size),
+ * plus every chosen option, times any multiplying option (back to back = 2×), for each piece.
+ * `ofSize` is how many of this size the whole order has, every design together; it sets the band.
+ */
+export function generalLine(shop: PrintShop, productKey: string, sizeKey: string, optionKeys: readonly string[], qty: number, ofSize?: number): PrintLine | null {
   const p = shop.products.find((x) => x.key === productKey);
   const size = p?.sizes.find((x) => x.key === sizeKey) ?? p?.sizes[0];
   if (!p || !size) return null;
-  const chosen = optionsFor(p, size.key).filter((o) => optionKeys.includes(o.key));
+  const chosen = pickOptions(p, size.key, optionKeys);
   const n = Math.max(1, Math.floor(qty));
-  const bulk = bulkPrice(p, size.key, n);
+  const band = bandFor(p, size.key, Math.max(n, ofSize ?? 0));
+  const times = chosen.reduce((x, o) => x * (o.times ?? 1), 1);
+  const added = sum(chosen.filter((o) => !o.times).map((o) => o.price));
   return {
     kind: 'print',
-    label: `${p.name}, ${size.name}${bulk !== null ? ` · bulk price (${p.bulk!.minQty}+)` : ''}${chosen.length ? ` · ${chosen.map((o) => o.name.charAt(0).toLowerCase() + o.name.slice(1)).join(', ')}` : ''}`,
+    label: `${p.name}, ${size.name}${band ? ` · ${band.label} rate` : ''}${chosen.length ? ` · ${chosen.map((o) => o.name.charAt(0).toLowerCase() + o.name.slice(1)).join(', ')}` : ''}`,
     qty: n,
-    unitPrice: (bulk ?? size.price) + sum(chosen.map((o) => o.price)),
+    unitPrice: Math.round(((band?.price ?? size.price) + added) * times),
     unitCost: null,
     a4: 0,
     product: p.key,
     productSize: size.key,
     options: chosen.map((o) => o.key),
+    ...(band ? { band: band.label } : {}),
   };
+}
+
+/** How many pieces of each product size the order has, every design together. */
+export function piecesBySize(lines: readonly PrintLine[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const l of lines) if (l.kind === 'print' && l.product && l.productSize) out.set(`${l.product}|${l.productSize}`, (out.get(`${l.product}|${l.productSize}`) ?? 0) + l.qty);
+  return out;
+}
+
+/**
+ * General printing lines priced again by band: 60 pins of one size across four designs pay the 51–100
+ * rate. Lines of products without bands, and every other line, stay as they are.
+ */
+export function withBands(shop: PrintShop, lines: readonly PrintLine[]): PrintLine[] {
+  const totals = piecesBySize(lines);
+  return lines.map((l) => {
+    if (l.kind !== 'print' || !l.product || !l.productSize) return l;
+    const p = shop.products.find((x) => x.key === l.product);
+    if (!p || !tiersOf(p).length) return l;
+    const again = generalLine(shop, l.product, l.productSize, l.options ?? [], l.qty, totals.get(`${l.product}|${l.productSize}`));
+    if (!again) return l;
+    const { band: _b, ...rest } = l;
+    void _b;
+    return { ...rest, ...again };
+  });
 }
 
 /** The lowest price a product starts at (its cheapest size, no options), for the price list and emails. */
@@ -332,18 +490,32 @@ export function volumeTier(r: Pick<PrintRates, 'volume'>, sheets: number): Volum
   return hit;
 }
 
-/** The order's volume discount as a line with a negative price, or null below the first tier. */
-export function volumeLine(r: Pick<PrintRates, 'volume'>, lines: readonly PrintLine[]): PrintLine | null {
+/** A sheet price with the tier's discount, rounded to the peso as the rate card prints it (₱75 at 5% off = ₱71). */
+export const discountedSheet = (price: Cents, pct: number): Cents => Math.round((price * (100 - pct)) / 100 / 100) * 100;
+
+/**
+ * The order's volume discount as a line with a negative price, or null below the first tier. It comes off
+ * the sheet price only, rounded to the peso a sheet; die cut and peel-off cut stay full price.
+ */
+export function volumeLine(r: Pick<PrintRates, 'volume' | 'materials'>, lines: readonly PrintLine[]): PrintLine | null {
   const sheets = volumeSheets(lines);
   const t = volumeTier(r, sheets);
   if (!t) return null;
-  const amount = Math.round((sum(lines.filter((l) => l.kind === 'sheets' || l.kind === 'peel').map(lineTotal)) * t.pct) / 100);
+  let amount = 0;
+  for (const l of lines) {
+    if (l.kind !== 'sheets' && l.kind !== 'peel') continue;
+    const m = r.materials.find((x) => x.key === l.material);
+    // A sheet whose material isn't on the rate card any more: the discount on its whole price.
+    const price = m ? m.price : l.unitPrice;
+    const off = price - discountedSheet(price, t.pct);
+    amount += l.kind === 'sheets' ? off * l.qty : off * l.a4;
+  }
   if (amount <= 0) return null;
-  return { kind: 'discount', label: `Volume discount: ${sheets} A4 sheets, ${t.pct}% off the sticker sheets`, qty: 1, unitPrice: -amount, unitCost: null, a4: 0 };
+  return { kind: 'discount', label: `Volume discount: ${sheets} A4 sheets, ${t.pct}% off the sheet price (cuts stay full price)`, qty: 1, unitPrice: -amount, unitCost: null, a4: 0 };
 }
 
 /** The lines with the volume discount worked out again: any old one goes, a new one is added when the order reaches a tier. */
-export function withVolume(r: Pick<PrintRates, 'volume'>, lines: readonly PrintLine[]): PrintLine[] {
+export function withVolume(r: Pick<PrintRates, 'volume' | 'materials'>, lines: readonly PrintLine[]): PrintLine[] {
   const rest = lines.filter((l) => l.kind !== 'discount');
   const v = volumeLine(r, rest);
   return v ? [...rest, v] : rest;
@@ -403,7 +575,9 @@ export function upgradePrintRates<T extends Partial<PrintRates>>(stored: T): T {
 export function ratesFrom(stored: unknown): PrintRates {
   if (!stored || typeof stored !== 'object') return DEFAULT_PRINT_RATES;
   const r = upgradePrintRates(stored as Partial<PrintRates>);
-  return { ...DEFAULT_PRINT_RATES, ...r, ratesVersion: 2 };
+  // Tiers still as December 22 set them take the rate card's (5% at 15 sheets up to 25% at 50); the owner's own stay.
+  const volume = !r.volume || sameTiers(r.volume, VOLUME_V2) ? DEFAULT_PRINT_RATES.volume : r.volume;
+  return { ...DEFAULT_PRINT_RATES, ...r, volume, ratesVersion: 2 };
 }
 
 // ----- how many fit -----
@@ -590,7 +764,13 @@ export function printWarnings(o: Pick<PrintJob, 'lines'>, r: PrintRates, shop?: 
   for (const l of o.lines) if (l.kind === 'pack' && l.qty < r.minPacks) out.push(`Packaging needs at least ${r.minPacks} packs per design (${l.label}: ${l.qty}).`);
   for (const l of o.lines) {
     const p = l.kind === 'print' ? shop?.products.find((x) => x.key === l.product) : undefined;
-    if (p && p.minQty > 0 && l.qty < p.minQty) out.push(`${p.name}: at least ${p.minQty} per order (${l.qty} here).`);
+    if (p && p.minQty > 0 && l.qty < p.minQty) out.push(`${p.name}: at least ${p.minQty} of each design (${l.qty} here).`);
+  }
+  for (const [key, n] of piecesBySize(o.lines)) {
+    const [pk, zk] = key.split('|');
+    const p = shop?.products.find((x) => x.key === pk);
+    const z = p?.sizes.find((x) => x.key === zk);
+    if (p && z?.minQty && n < z.minQty) out.push(`${p.name}, ${z.name}: at least ${z.minQty} in one order, designs mixed (${n} here).`);
   }
   return out;
 }
@@ -641,12 +821,24 @@ export const STAGE_STATUS: Record<Exclude<PrintStage, 'done'>, JobStatus> = {
   cancelled: 'cancelled',
 };
 
-/** "Sticker printing" when the order has stickers, else "Printing" (business cards, menu boards…). */
-export const printKind = (lines: readonly Pick<PrintLine, 'kind'>[]) => (lines.some(isStickerLine) ? 'Sticker printing' : 'Printing');
+/** "Sticker printing" when the order has stickers; "Button pins" or "Art prints" when that's all it is; else "Printing". */
+export const printKind = (lines: readonly Pick<PrintLine, 'kind' | 'product'>[]) => {
+  if (lines.some(isStickerLine)) return 'Sticker printing';
+  const types = orderTypes(lines);
+  return types.length === 1 && types[0] !== 'print' ? ORDER_TYPE_LABEL[types[0]] : 'Printing';
+};
 
 /** "Sticker printing: Premium Matte or Glossy, die cut…" or "Printing: Menu boards, A4…" for the job's title. */
 export const printTitle = (lines: readonly PrintLine[]) => `${printKind(lines)}: ${lines.filter((l) => l.kind !== 'discount').map((l) => l.label).join(', ')}`.slice(0, 80);
 
-/** Working days to make an order: general printing alone is quicker than stickers. */
-export const leadDaysFor = (lines: readonly Pick<PrintLine, 'kind'>[], r: Pick<PrintRates, 'leadDays'>, shop: Pick<PrintShop, 'leadDays'>) =>
-  lines.length && !lines.some(isStickerLine) ? shop.leadDays : r.leadDays;
+/**
+ * Working days to make an order: the sticker rate card's when it has stickers; else general printing's,
+ * stretched by any product with its own (button pins and art prints: 2–5 days).
+ */
+export function leadDaysFor(lines: readonly Pick<PrintLine, 'kind' | 'product'>[], r: Pick<PrintRates, 'leadDays'>, shop: Pick<PrintShop, 'leadDays'> & { products?: readonly PrintProduct[] }) {
+  if (!lines.length || lines.some(isStickerLine)) return r.leadDays;
+  const own = lines.flatMap((l) => (l.kind === 'print' ? (shop.products?.find((p) => p.key === l.product)?.leadDays ?? []) : []));
+  const generic = lines.some((l) => l.kind !== 'print' || !shop.products?.find((p) => p.key === l.product)?.leadDays);
+  const all = [...own, ...(generic || !own.length ? [shop.leadDays] : [])];
+  return { min: Math.max(...all.map((d) => d.min)), max: Math.max(...all.map((d) => d.max)) };
+}

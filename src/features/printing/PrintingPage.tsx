@@ -1,28 +1,29 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
-import { Ban, Briefcase, FileDown, Pencil, Plus, Printer, RotateCcw, Settings2, Tags, Trash2, UserRound, X } from 'lucide-react';
+import { Link, Navigate, Route, Routes, useSearchParams } from 'react-router';
+import { Ban, Briefcase, FileDown, Pencil, Plus, Printer, RotateCcw, Trash2, UserRound, X } from 'lucide-react';
 import { useApp } from '../../app/AppContext';
 import { settingValue } from '../../db/settings';
 import { useClients, useJobMoney, useJobs, useMembers, usePayments, useSettingRows } from '../../hooks/data';
 import { Dialog } from '../../components/Dialog';
-import { Badge, Button, Callout, EmptyState, IconButton, Loading, PageHeader, Segmented } from '../../components/ui';
+import { Badge, Button, Callout, EmptyState, IconButton, Loading, PageHeader, Segmented, Stat } from '../../components/ui';
 import { Field, MoneyInput, NumberInput, SearchInput, Select, TextArea, TextInput } from '../../components/form';
 import { PaymentDialog, type PaymentPreset } from '../money/PaymentDialog';
 import {
-  DEFAULT_PRINT_RATES, PRINT_STAGE_LABEL, blankDelivery, leadDaysFor, lineTotal, perSheet, printKind, printStage, printTotals, printWarnings, shopFrom, sizeName, withVolume, type PrintStage,
+  ORDER_TYPE_LABEL, PRINT_STAGE_LABEL, blankDelivery, leadDaysFor, lineTotal, orderTypes, printKind, printStage, printTotals, printWarnings, shopFrom, withBands, withVolume, type OrderType,
+  type PrintStage,
 } from '../../domain/print';
-import { approvePrint, markProofSent, readDevicePosRates, savePrintOrder, savePrintRates, setPrintStage } from '../../services/print';
+import { approvePrint, markProofSent, savePrintOrder, setPrintStage } from '../../services/print';
 import { checkCouponForJob } from '../../services/posCoupons';
 import { PrintLineBuilder } from './LineBuilder';
-import { PrintShopDialog } from './PrintShopDialog';
-import { PriceListDialog } from './PriceListDialog';
+import { ProductsTab } from './ProductsTab';
+import { PriceListTab } from './PriceListDialog';
 import { peso, sum, type Cents } from '../../lib/money';
 import { fmtDateTime, fmtIsoDate, todayISO } from '../../lib/time';
 import { safeFileName } from '../../lib/files';
-import type { CutArea, IllustrationTier, JobMoney, JobView, PackSize, Payment, PrintDelivery, PrintJob, PrintLine, PrintRates, PrintShop } from '../../db/types';
+import type { JobMoney, JobView, Payment, PrintDelivery, PrintJob, PrintLine, PrintRates, PrintShop } from '../../db/types';
 import './printing.css';
 
-/** One print order on the page: its job, the order, where it is and what's paid. */
+/** One production order on the page: its job, the order, where it is and what's paid. */
 interface Order {
   job: JobView;
   money: JobMoney;
@@ -35,16 +36,36 @@ interface Order {
   payments: Payment[];
 }
 
-const COLUMNS: { stage: Exclude<PrintStage, 'done' | 'cancelled'>; hint: string }[] = [
+type OpenStage = Exclude<PrintStage, 'done' | 'cancelled'>;
+const COLUMNS: { stage: OpenStage; hint: string }[] = [
   { stage: 'quote', hint: 'Files, proof, and the down payment' },
   { stage: 'making', hint: 'Approved and paid down' },
   { stage: 'ready', hint: 'Waiting for pickup or the courier' },
 ];
+/** Short names for the order type tags on a card. */
+const TYPE_TAG: Record<OrderType, string> = { stickers: 'Stickers', pins: 'Button pins', art: 'Art prints', print: 'Printing' };
 
 const digits = (s: string) => s.replace(/\D+/g, '');
 
-/** Money → Printing: stickers and general printing (business cards, menu boards…) ordered outside a booth event, from quote to pickup or courier. */
-export default function PrintingPage() {
+/**
+ * Production: sticker printing, button pins, art prints and general printing (business cards, menu
+ * boards…) for customers outside a booth event, from quote to pickup or courier. Three tabs: the orders,
+ * the products and their rates, and the price list to send.
+ */
+export default function ProductionPage() {
+  return (
+    <div className="page wide">
+      <Routes>
+        <Route index element={<OrdersTab />} />
+        <Route path="products" element={<ProductsTab />} />
+        <Route path="prices" element={<PriceListTab />} />
+        <Route path="*" element={<Navigate to="/production" replace />} />
+      </Routes>
+    </div>
+  );
+}
+
+function OrdersTab() {
   const app = useApp();
   const jobs = useJobs();
   const moneyById = useJobMoney();
@@ -57,12 +78,12 @@ export default function PrintingPage() {
   const payMethods = settingValue(rows, 'payMethods');
   const [editing, setEditing] = useState<Order | 'new' | null>(null);
   const [paying, setPaying] = useState<PaymentPreset | null>(null);
-  const [ratesOpen, setRatesOpen] = useState(false);
-  const [shopOpen, setShopOpen] = useState(false);
-  const [listOpen, setListOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [type, setType] = useState<OrderType | 'all'>('all');
+  // Phones show one stage at a time.
+  const [phoneStage, setPhoneStage] = useState<OpenStage>('quote');
   const [params, setParams] = useSearchParams();
-  // Deep links: /printing?new=1, /printing?order=<job id> (from the job's Money tab).
+  // Deep links: /production?new=1, /production?order=<job id> (from the job's Money tab).
   const wanted = params.get('order');
   useEffect(() => {
     if (params.get('new')) {
@@ -96,15 +117,20 @@ export default function PrintingPage() {
   if (!jobs || !moneyById || !allPayments || !members) return <Loading />;
   const q = query.trim().toLowerCase();
   const matches = (o: Order) =>
-    !q ||
-    o.job.number.toLowerCase().includes(q) ||
-    o.job.clientName.toLowerCase().includes(q) ||
-    o.print.designNo.toLowerCase().includes(q) ||
-    o.print.lines.some((l) => l.label.toLowerCase().includes(q)) ||
-    (digits(q).length >= 3 && digits(o.print.contact).includes(digits(q)));
+    (type === 'all' || orderTypes(o.print.lines).includes(type)) &&
+    (!q ||
+      o.job.number.toLowerCase().includes(q) ||
+      o.job.clientName.toLowerCase().includes(q) ||
+      o.print.designNo.toLowerCase().includes(q) ||
+      o.print.lines.some((l) => l.label.toLowerCase().includes(q)) ||
+      (digits(q).length >= 3 && digits(o.print.contact).includes(digits(q))));
   const shown = orders.filter(matches);
   const open = shown.filter((o) => o.stage !== 'done' && o.stage !== 'cancelled');
   const closed = shown.filter((o) => o.stage === 'done' || o.stage === 'cancelled').slice(0, 60);
+  const allOpen = orders.filter((o) => o.stage !== 'done' && o.stage !== 'cancelled');
+  const month = todayISO().slice(0, 7);
+  const doneThisMonth = orders.filter((o) => o.stage === 'done' && (o.print.doneAt ? new Date(o.print.doneAt).toISOString().slice(0, 7) : '') === month);
+  const typesInUse = (['stickers', 'pins', 'art', 'print'] as const).filter((t) => orders.some((o) => orderTypes(o.print.lines).includes(t)));
 
   const act = async (label: string, run: () => Promise<unknown>) => {
     try {
@@ -122,7 +148,7 @@ export default function PrintingPage() {
       kind: o.paid === 0 ? (o.down >= o.total ? 'full' : 'down') : 'final',
     });
   const startMaking = async (o: Order) => {
-    if (o.paid < o.down && !(await app.confirm({ title: `Make ${o.job.number} without the down payment?`, message: `The rate sheet says we print once the ${o.print.downPct}% down payment (${peso(o.down)}) is in.`, confirmLabel: 'Make it anyway' }))) return;
+    if (o.paid < o.down && !(await app.confirm({ title: `Make ${o.job.number} without the down payment?`, message: `The rate sheet says we make it once the ${o.print.downPct}% down payment (${peso(o.down)}) is in.`, confirmLabel: 'Make it anyway' }))) return;
     await act(`${o.job.number} is being made`, () => setPrintStage(o.job.id, 'making'));
   };
   const handOver = async (o: Order) => {
@@ -152,69 +178,85 @@ export default function PrintingPage() {
   };
 
   return (
-    <div className="page wide">
+    <>
       <PageHeader
-        title="Printing"
-        subtitle={`Stickers, and printing in general: business cards, menu boards, QR standees, name tags and prints, for customers who order outside a booth event. Quote and proof, ${rates.downPct}% down, make it, then pickup or courier. Each order is a job, so payments, the printer's and illustrator's shares, and payouts are all here in Studio.`}
+        title="Production"
+        subtitle={`Sticker printing, button pins, art prints and general printing for customers outside a booth event: quote and proof, ${rates.downPct}% down, make it, then pickup or courier. Each order is a job, so payments, the printer's and illustrator's shares and payouts all stay in Studio.`}
         actions={
-          <>
-            <Button onClick={() => setListOpen(true)}>
-              <FileDown size={18} /> Price list
-            </Button>
-            <Button onClick={() => setRatesOpen(true)}>
-              <Settings2 size={18} /> Sticker rates
-            </Button>
-            <Button onClick={() => setShopOpen(true)}>
-              <Tags size={18} /> Printing prices
-            </Button>
-            <Button variant="primary" onClick={() => setEditing('new')}>
-              <Plus size={18} /> New service order
-            </Button>
-          </>
+          <Button variant="primary" onClick={() => setEditing('new')}>
+            <Plus size={18} /> New order
+          </Button>
         }
       />
-      <div className="row wrap print-tools">
-        <div className="grow print-find">
+      {orders.length ? (
+        <div className="grid-4 production-stats">
+          <Stat label="Open orders" value={allOpen.length} hint={`${allOpen.filter((o) => o.stage === 'making').length} being made`} />
+          <Stat label="To collect" value={peso(sum(allOpen.map((o) => o.balance)))} hint="Balances on open orders" />
+          <Stat label="Ready" value={allOpen.filter((o) => o.stage === 'ready').length} hint="For pickup or the courier" />
+          <Stat label="Done this month" value={doneThisMonth.length} hint={peso(sum(doneThisMonth.map((o) => o.total)))} />
+        </div>
+      ) : null}
+      <div className="print-tools">
+        <div className="print-find">
           <SearchInput value={query} onChange={setQuery} placeholder="Find an order: number, name, design no. or phone" ariaLabel="Find an order" />
         </div>
-        <span className="muted small">Orders taken at events stay in JoshWorks POS → Services and come in through Money → Booth events.</span>
+        {typesInUse.length > 1 ? (
+          <Segmented
+            label="Show"
+            value={type}
+            onChange={setType}
+            options={[{ value: 'all' as const, label: 'All' }, ...typesInUse.map((t) => ({ value: t, label: ORDER_TYPE_LABEL[t] }))]}
+          />
+        ) : null}
       </div>
 
       {orders.length === 0 ? (
-        <EmptyState icon={<Printer size={44} />} title="No printing orders yet">
-          When someone messages for stickers, labels, business cards, a menu board or a QR standee, price it here from the price lists and send them the quote.
+        <EmptyState icon={<Printer size={44} />} title="No production orders yet">
+          When someone messages for stickers, button pins, art prints, business cards, a menu board or a QR standee, price it here from the price lists and send them the quote.
         </EmptyState>
       ) : (
-        <div className="print-board">
-          {COLUMNS.map((col) => {
-            const list = open.filter((o) => o.stage === col.stage);
-            return (
-              <section key={col.stage} className="print-col" aria-label={PRINT_STAGE_LABEL[col.stage]}>
-                <div className="print-col-head">
-                  <b>{PRINT_STAGE_LABEL[col.stage]}</b>
-                  <Badge>{list.length}</Badge>
-                </div>
-                <p className="muted tiny">{col.hint}</p>
-                {list.map((o) => (
-                  <PrintCard
-                    key={o.job.id}
-                    order={o}
-                    printer={o.print.printerId ? memberName.get(o.print.printerId) : undefined}
-                    onEdit={() => setEditing(o)}
-                    onPdf={() => void pdf(o)}
-                    onCancel={() => void cancel(o)}
-                    onPay={() => pay(o)}
-                    onProof={() => void act('Proof marked as sent', () => markProofSent(o.job.id))}
-                    onApprove={() => void act('Approved', async () => app.toast(`Ready by ${fmtIsoDate(await approvePrint(o.job.id))}`))}
-                    onMake={() => void startMaking(o)}
-                    onReady={() => void act(`${o.job.number} is ready`, () => setPrintStage(o.job.id, 'ready'))}
-                    onHandOver={() => void handOver(o)}
-                  />
-                ))}
-              </section>
-            );
-          })}
-        </div>
+        <>
+          <div className="show-phone print-stage-pick">
+            <Segmented
+              label="Stage"
+              full
+              value={phoneStage}
+              onChange={setPhoneStage}
+              options={COLUMNS.map((c) => ({ value: c.stage, label: `${PRINT_STAGE_LABEL[c.stage]} · ${open.filter((o) => o.stage === c.stage).length}` }))}
+            />
+          </div>
+          <div className="print-board">
+            {COLUMNS.map((col) => {
+              const list = open.filter((o) => o.stage === col.stage);
+              return (
+                <section key={col.stage} className="print-col" data-off={col.stage !== phoneStage ? '' : undefined} aria-label={PRINT_STAGE_LABEL[col.stage]}>
+                  <div className="print-col-head">
+                    <b>{PRINT_STAGE_LABEL[col.stage]}</b>
+                    <Badge>{list.length}</Badge>
+                  </div>
+                  <p className="muted tiny">{col.hint}</p>
+                  {list.length === 0 ? <p className="muted small print-col-empty">Nothing here.</p> : null}
+                  {list.map((o) => (
+                    <PrintCard
+                      key={o.job.id}
+                      order={o}
+                      printer={o.print.printerId ? memberName.get(o.print.printerId) : undefined}
+                      onEdit={() => setEditing(o)}
+                      onPdf={() => void pdf(o)}
+                      onCancel={() => void cancel(o)}
+                      onPay={() => pay(o)}
+                      onProof={() => void act('Proof marked as sent', () => markProofSent(o.job.id))}
+                      onApprove={() => void act('Approved', async () => app.toast(`Ready by ${fmtIsoDate(await approvePrint(o.job.id))}`))}
+                      onMake={() => void startMaking(o)}
+                      onReady={() => void act(`${o.job.number} is ready`, () => setPrintStage(o.job.id, 'ready'))}
+                      onHandOver={() => void handOver(o)}
+                    />
+                  ))}
+                </section>
+              );
+            })}
+          </div>
+        </>
       )}
 
       {closed.length ? (
@@ -246,13 +288,11 @@ export default function PrintingPage() {
           </div>
         </details>
       ) : null}
+      <p className="muted small">Orders taken at events stay in JoshWorks POS → Services and come in through Money → Booth events.</p>
 
       {editing ? <PrintOrderDialog order={editing} rates={rates} shop={shop} onClose={() => setEditing(null)} /> : null}
       <PaymentDialog open={!!paying} preset={paying ?? undefined} onClose={() => setPaying(null)} />
-      {ratesOpen ? <RateCardDialog rates={rates} canSave={app.role === 'owner'} onClose={() => setRatesOpen(false)} /> : null}
-      {shopOpen ? <PrintShopDialog shop={shop} canSave={app.role === 'owner'} onClose={() => setShopOpen(false)} /> : null}
-      {listOpen ? <PriceListDialog rates={rates} shop={shop} onClose={() => setListOpen(false)} /> : null}
-    </div>
+    </>
   );
 }
 
@@ -301,10 +341,15 @@ function PrintCard(p: {
         ))}
       </ul>
       <div className="row wrap" style={{ gap: 6 }}>
+        {orderTypes(print.lines).map((t) => (
+          <Badge key={t} tone="teal">
+            {TYPE_TAG[t]}
+          </Badge>
+        ))}
         {stage === 'quote' ? <Badge tone={print.approvedAt ? 'good' : print.proofAt ? 'teal' : undefined}>{print.approvedAt ? 'Approved' : print.proofAt ? 'Proof sent' : 'Quote'}</Badge> : null}
         {job.dueDate ? <Badge tone={late ? 'warn' : undefined}>Ready by {fmtIsoDate(job.dueDate)}</Badge> : null}
         {print.delivery.method === 'courier' ? <Badge>Courier{print.delivery.courier ? `: ${print.delivery.courier}` : ''}</Badge> : null}
-        {p.printer ? <Badge tone="teal">{p.printer}</Badge> : null}
+        {p.printer ? <Badge>{p.printer}</Badge> : null}
         {print.designNo ? <Badge>{print.designNo}</Badge> : null}
         {p.order.money.couponCode ? <Badge tone="yellow">Coupon {p.order.money.couponCode}</Badge> : null}
       </div>
@@ -398,8 +443,9 @@ function PrintOrderDialog({ order, rates, shop, onClose }: { order: Order | 'new
   const [busy, setBusy] = useState(false);
 
   const closed = !!o && (o.stage === 'done' || o.stage === 'cancelled');
-  // A saved order keeps the discount it was quoted with until its lines change.
-  const priced = touched ? withVolume(rates, lines) : (o?.print.lines ?? []);
+  // A saved order keeps the prices it was quoted with until its lines change; then pins of one size
+  // across designs reach their band together, and the sheet discount is worked out again.
+  const priced = touched ? withVolume(rates, withBands(shop, lines)) : (o?.print.lines ?? []);
   const draft = { lines: priced, delivery, printerPct: printerPct ?? 0, illustratorPct: illustratorPct ?? 0, downPct: o?.print.downPct ?? rates.downPct };
   const subtotal = sum(priced.map(lineTotal));
   // A coupon is worth no more than the work it comes off.
@@ -457,13 +503,13 @@ function PrintOrderDialog({ order, rates, shop, onClose }: { order: Order | 'new
     <Dialog
       open
       onClose={onClose}
-      title={isNew ? 'New service order' : `Edit ${o!.job.number}`}
+      title={isNew ? 'New order' : `Edit ${o!.job.number}`}
       size="wide"
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" onClick={save} disabled={busy}>
-            {isNew ? 'Save service order' : 'Save'}
+            {isNew ? 'Save the order' : 'Save'}
           </Button>
         </>
       }
@@ -526,13 +572,13 @@ function PrintOrderDialog({ order, rates, shop, onClose }: { order: Order | 'new
             ))}
           </div>
         ) : (
-          <p className="muted small">Nothing yet. Add sticker sheets, peel-off sheets, packaging, illustration or general printing (business cards, menu boards, QR standees…) below.</p>
+          <p className="muted small">Nothing yet. Add stickers, button pins, art prints or general printing (business cards, menu boards, QR standees…) below.</p>
         )}
         {closed ? (
           <p className="muted small">A closed order keeps what was made and its price; the rest can still be fixed.</p>
         ) : (
           <>
-            <PrintLineBuilder rates={rates} shop={shop} onAdd={(l) => setLines([...lines, l])} />
+            <PrintLineBuilder rates={rates} shop={shop} existing={lines} onAdd={(l) => setLines([...lines, l])} />
             {lines.length ? <p className="muted tiny">Ready in {lead.min}–{lead.max} working days after the proof is approved.</p> : null}
             {warnings.length ? (
               <Callout tone="warn">
@@ -640,7 +686,7 @@ function PrintOrderDialog({ order, rates, shop, onClose }: { order: Order | 'new
 
       <div className="waterfall card">
         <div className="wf-row">
-          <span>Printing, packaging and illustration</span>
+          <span>The order</span>
           <span className="v">{peso(t.subtotal)}</span>
         </div>
         {t.discount ? (
@@ -674,312 +720,5 @@ function PrintOrderDialog({ order, rates, shop, onClose }: { order: Order | 'new
       </div>
       {error ? <Callout tone="bad">{error}</Callout> : null}
     </Dialog>
-  );
-}
-
-/** The rate card: the same as the POS's. The owner saves it; managers can look. */
-function RateCardDialog({ rates, canSave, onClose }: { rates: PrintRates; canSave: boolean; onClose: () => void }) {
-  const app = useApp();
-  const [r, setR] = useState<PrintRates>(rates);
-  const [posRates, setPosRates] = useState<PrintRates | null>(null);
-  useEffect(() => {
-    void readDevicePosRates().then(setPosRates);
-  }, []);
-  const setMat = (i: number, ch: Partial<PrintRates['materials'][number]>) => setR({ ...r, materials: r.materials.map((m, k) => (k === i ? { ...m, ...ch } : m)) });
-  const setCut = (i: number, price: Cents) => setR({ ...r, cuts: r.cuts.map((c, k) => (k === i ? { ...c, price } : c)) });
-  const setPack = (i: number, s: PackSize, price: Cents) => setR({ ...r, packs: r.packs.map((p, k) => (k === i ? { ...p, [s]: price } : p)) });
-  const setTier = (i: number, ch: Partial<IllustrationTier>) => setR({ ...r, illustration: { ...r.illustration, tiers: r.illustration.tiers.map((x, k) => (k === i ? { ...x, ...ch } : x)) } });
-  const setTierSet = (i: number, j: number, price: Cents) => setTier(i, { sets: r.illustration.tiers[i].sets.map((x, k) => (k === j ? { ...x, price } : x)) });
-  const setSizes = [...new Set(r.illustration.tiers.flatMap((x) => x.sets.map((y) => y.designs)))].sort((a, b) => a - b);
-  const volume = r.volume ?? [];
-  const setVolume = (next: { sheets: number; pct: number }[]) => setR({ ...r, volume: next });
-  const save = async () => {
-    try {
-      await savePrintRates(r);
-      app.toast('Rate card saved', { tone: 'good' });
-      onClose();
-    } catch (e) {
-      app.toast(e instanceof Error ? e.message : 'Couldn’t save the rate card', { tone: 'bad' });
-    }
-  };
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      title="Sticker printing rate card"
-      size="xwide"
-      footer={
-        <>
-          {canSave ? (
-            <>
-              <Button variant="ghost" onClick={() => setR(DEFAULT_PRINT_RATES)}>
-                Back to the 2026 rate sheet
-              </Button>
-              {posRates ? (
-                <Button variant="ghost" onClick={() => setR({ ...posRates, volume: r.volume })}>
-                  Use the POS&rsquo;s rate card
-                </Button>
-              ) : null}
-            </>
-          ) : null}
-          <span className="grow" />
-          <Button onClick={onClose}>{canSave ? 'Cancel' : 'Close'}</Button>
-          {canSave ? (
-            <Button variant="primary" onClick={save}>
-              Save rate card
-            </Button>
-          ) : null}
-        </>
-      }
-    >
-      {!canSave ? <Callout>Only the owner changes the rate card.</Callout> : null}
-      <p className="muted small">The same rate card as JoshWorks POS → Services. Prices are per A4 sheet with kiss cut. “Cost” is what one sheet costs the studio (paper, laminate, ink); it&rsquo;s booked as the job&rsquo;s materials. Leave it blank if you don&rsquo;t know it yet.</p>
-      <fieldset disabled={!canSave} className="plain-fieldset stack">
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Material</th>
-                <th className="r">Price / sheet</th>
-                <th className="r">Cost / sheet</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.materials.map((m, i) => (
-                <tr key={m.key}>
-                  <td>
-                    <b>{m.group}</b> {m.name}
-                  </td>
-                  <td className="r" style={{ width: 140 }}>
-                    <MoneyInput ariaLabel={`Price of ${m.group} ${m.name}`} value={m.price} onChange={(c) => setMat(i, { price: c ?? 0 })} />
-                  </td>
-                  <td className="r" style={{ width: 140 }}>
-                    <MoneyInput ariaLabel={`Cost of ${m.group} ${m.name}`} value={m.cost} onChange={(c) => setMat(i, { cost: c })} placeholder="—" />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="grid-2">
-          <div className="stack tight">
-            <span className="label strong small">Cutting add-ons (per sheet)</span>
-            {r.cuts.map((c, i) => (
-              <Field key={c.key} label={c.name} htmlFor={`rc-cut-${c.key}`}>
-                <MoneyInput id={`rc-cut-${c.key}`} value={c.price} onChange={(v) => setCut(i, v ?? 0)} />
-              </Field>
-            ))}
-          </div>
-          <div className="stack tight">
-            <span className="label strong small">Rules</span>
-            <div className="form-grid">
-              <Field label="Minimum A4 sheets" htmlFor="rc-min">
-                <NumberInput id="rc-min" decimals={false} min={1} value={r.minSheets} onChange={(n) => setR({ ...r, minSheets: Math.max(1, n ?? 1) })} />
-              </Field>
-              <Field label="Minimum packs per design" htmlFor="rc-packs">
-                <NumberInput id="rc-packs" decimals={false} min={1} value={r.minPacks} onChange={(n) => setR({ ...r, minPacks: Math.max(1, n ?? 1) })} />
-              </Field>
-              <Field label="Lead time from" htmlFor="rc-lead-min">
-                <NumberInput id="rc-lead-min" decimals={false} min={0} value={r.leadDays.min} onChange={(n) => setR({ ...r, leadDays: { ...r.leadDays, min: n ?? 0 } })} suffix="days" />
-              </Field>
-              <Field label="to" htmlFor="rc-lead-max">
-                <NumberInput id="rc-lead-max" decimals={false} min={0} value={r.leadDays.max} onChange={(n) => setR({ ...r, leadDays: { ...r.leadDays, max: n ?? 0 } })} suffix="days" />
-              </Field>
-              <Field label="Down payment" htmlFor="rc-down">
-                <NumberInput id="rc-down" min={0} value={r.downPct} onChange={(n) => setR({ ...r, downPct: Math.min(100, Math.max(0, n ?? 0)) })} suffix="%" />
-              </Field>
-              <Field label="Printer’s share" htmlFor="rc-printer" hint="The default for new orders.">
-                <NumberInput id="rc-printer" min={0} value={r.printerPct} onChange={(n) => setR({ ...r, printerPct: Math.min(100, Math.max(0, n ?? 0)) })} suffix="%" />
-              </Field>
-              <Field label="Illustrator’s share" htmlFor="rc-artist" hint="Of the illustration; the default for new orders.">
-                <NumberInput id="rc-artist" min={0} value={r.illustration.artistPct} onChange={(n) => setR({ ...r, illustration: { ...r.illustration, artistPct: Math.min(100, Math.max(0, n ?? 0)) } })} suffix="%" />
-              </Field>
-            </div>
-          </div>
-        </div>
-        <div className="stack tight">
-          <span className="label strong small">Sheet volume discount (Studio only)</span>
-          <p className="muted small">
-            Comes off the sticker sheets and peel-off sheets when one order reaches this many A4 sheets, every design together. It shows on service orders, quotes and the price list. The POS
-            doesn&rsquo;t use it.
-          </p>
-          {volume.length ? (
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>From (A4 sheets)</th>
-                    <th className="r">Off the sheets</th>
-                    <th aria-label="Remove" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {volume.map((t, i) => (
-                    <tr key={i}>
-                      <td style={{ width: 180 }}>
-                        <NumberInput ariaLabel={`Tier ${i + 1}: from how many sheets`} decimals={false} min={1} value={t.sheets} onChange={(n) => setVolume(volume.map((x, k) => (k === i ? { ...x, sheets: Math.max(1, n ?? 1) } : x)))} suffix="sheets" />
-                      </td>
-                      <td className="r" style={{ width: 160 }}>
-                        <NumberInput ariaLabel={`Tier ${i + 1}: percent off`} min={0} value={t.pct} onChange={(n) => setVolume(volume.map((x, k) => (k === i ? { ...x, pct: Math.min(90, Math.max(0, n ?? 0)) } : x)))} suffix="%" />
-                      </td>
-                      <td className="r">
-                        <IconButton label={`Remove the ${t.sheets}-sheet tier`} size="sm" onClick={() => setVolume(volume.filter((_, k) => k !== i))}>
-                          <Trash2 size={15} />
-                        </IconButton>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="muted small">No volume discount.</p>
-          )}
-          <div className="row">
-            <Button size="sm" onClick={() => { const last = volume[volume.length - 1]; setVolume([...volume, { sheets: (last?.sheets ?? 10) + 5, pct: (last?.pct ?? 0) + 1 }]); }}>
-              <Plus size={15} /> Add a tier
-            </Button>
-          </div>
-        </div>
-        <CutAreaFields rates={r} onChange={setR} />
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Packaging (per pack)</th>
-                <th className="r">Small</th>
-                <th className="r">Medium</th>
-                <th className="r">Large</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.packs.map((p, i) => (
-                <tr key={p.key}>
-                  <td>{p.name}</td>
-                  {(['small', 'medium', 'large'] as const).map((s) => (
-                    <td key={s} className="r" style={{ width: 120 }}>
-                      <MoneyInput ariaLabel={`${p.name}, ${s}`} value={p[s]} onChange={(c) => setPack(i, s, c ?? 0)} />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Sticker illustration</th>
-                <th className="r">1 design</th>
-                {setSizes.map((n) => (
-                  <th key={n} className="r">
-                    Set of {n}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {r.illustration.tiers.map((x, i) => (
-                <tr key={x.key}>
-                  <td>
-                    <b>{x.name}</b>
-                    <div className="muted tiny">{x.note}</div>
-                  </td>
-                  <td className="r" style={{ width: 120 }}>
-                    <MoneyInput ariaLabel={`${x.name}, one design`} value={x.price} onChange={(c) => setTier(i, { price: c ?? 0 })} />
-                  </td>
-                  {setSizes.map((n) => {
-                    const j = x.sets.findIndex((y) => y.designs === n);
-                    return (
-                      <td key={n} className="r" style={{ width: 120 }}>
-                        {j >= 0 ? (
-                          <>
-                            <MoneyInput ariaLabel={`${x.name}, set of ${n}`} value={x.sets[j].price} onChange={(c) => setTierSet(i, j, c ?? 0)} />
-                            <div className={`tiny ${x.sets[j].price < n * x.price ? 'muted' : 'bad'}`}>{x.sets[j].price < n * x.price ? `save ${peso(n * x.price - x.sets[j].price)}` : 'no saving'}</div>
-                          </>
-                        ) : null}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </fieldset>
-    </Dialog>
-  );
-}
-
-/** The cut area and the size guide; counts are worked out, never typed. */
-function CutAreaFields({ rates: r, onChange }: { rates: PrintRates; onChange: (r: PrintRates) => void }) {
-  const area = r.cutArea ?? DEFAULT_PRINT_RATES.cutArea;
-  const setArea = (ch: Partial<CutArea>) => onChange({ ...r, cutArea: { ...area, ...ch } });
-  const setSize = (i: number, ch: { w?: number; h?: number }) =>
-    onChange({
-      ...r,
-      stickerSizes: r.stickerSizes.map((s, k) => {
-        if (k !== i) return s;
-        const next = { ...s, ...ch };
-        return { ...next, name: sizeName(next.w, next.h) };
-      }),
-    });
-  return (
-    <div className="grid-2">
-      <div className="stack tight">
-        <span className="label strong small">Where the cutter cuts</span>
-        <p className="muted small">Cricut Print Then Cut prints registration marks around the design, so stickers only fit inside this area of the A4. Cricut&rsquo;s A4 limit is 7.2 × 10.62 in.</p>
-        <div className="form-grid">
-          <Field label="Cut area width" htmlFor="rc-area-w">
-            <NumberInput id="rc-area-w" min={0} value={area.w} onChange={(n) => setArea({ w: Math.max(0, n ?? 0) })} suffix="in" />
-          </Field>
-          <Field label="Cut area height" htmlFor="rc-area-h">
-            <NumberInput id="rc-area-h" min={0} value={area.h} onChange={(n) => setArea({ h: Math.max(0, n ?? 0) })} suffix="in" />
-          </Field>
-          <Field label="Space between stickers" htmlFor="rc-gap" hint="3 mm for die cut, 5 mm when trimming by hand.">
-            <NumberInput id="rc-gap" min={0} value={area.gapMm} onChange={(n) => setArea({ gapMm: Math.max(0, n ?? 0) })} suffix="mm" />
-          </Field>
-        </div>
-      </div>
-      <div className="stack tight">
-        <span className="label strong small">Size guide</span>
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Width</th>
-                <th>Height</th>
-                <th className="r">Per A4</th>
-                <th aria-label="Remove" />
-              </tr>
-            </thead>
-            <tbody>
-              {r.stickerSizes.map((s, i) => (
-                <tr key={i}>
-                  <td style={{ width: 110 }}>
-                    <NumberInput ariaLabel={`Width of ${s.name}`} min={0} value={s.w} onChange={(n) => setSize(i, { w: n ?? 0 })} suffix="in" />
-                  </td>
-                  <td style={{ width: 110 }}>
-                    <NumberInput ariaLabel={`Height of ${s.name}`} min={0} value={s.h} onChange={(n) => setSize(i, { h: n ?? 0 })} suffix="in" />
-                  </td>
-                  <td className="r">{perSheet({ cutArea: area }, s.w, s.h)}</td>
-                  <td className="r">
-                    <IconButton label={`Remove ${s.name}`} size="sm" plain onClick={() => onChange({ ...r, stickerSizes: r.stickerSizes.filter((_, k) => k !== i) })}>
-                      <Trash2 size={15} />
-                    </IconButton>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div>
-          <Button size="sm" onClick={() => onChange({ ...r, stickerSizes: [...r.stickerSizes, { name: sizeName(2, 2), w: 2, h: 2 }] })}>
-            <Plus size={15} /> Add a size
-          </Button>
-        </div>
-      </div>
-    </div>
   );
 }

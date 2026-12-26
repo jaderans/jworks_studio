@@ -23,6 +23,10 @@ export const JOB_BOARD: JobStatus[] = ['inquiry', 'not-started', 'in-progress', 
 export const OPEN_STATUSES: readonly JobStatus[] = ['not-started', 'in-progress', 'review', 'revisions', 'blocked'];
 export const isOpen = (j: Pick<JobView, 'status'>) => OPEN_STATUSES.includes(j.status);
 
+/** Done and approved by the owner since it was last marked done (reopening it asks for approval again). */
+export const isApproved = (j: Pick<JobView, 'status' | 'completedOn' | 'approvedAt'>) =>
+  j.status === 'completed' && !!j.approvedAt && j.approvedAt >= (j.completedOn ? new Date(`${j.completedOn}T00:00:00`).getTime() : 0);
+
 export const PRIORITY_LABEL: Record<Priority, string> = { low: 'Low', med: 'Med', high: 'High' };
 
 /** Tracker values → app values. */

@@ -9,6 +9,29 @@ export interface CloudAccess {
   mustChangePassword?: boolean;
   /** Their own email (a renewed login signs in with a +jw tagged copy of it). */
   email?: string;
+  /** A temporary designer: one project, between two dates, once the agreement is signed. */
+  temp?: TempAccess;
+}
+
+/** A temporary designer's access, as the owner set it (see domain/agreements.ts). */
+export interface TempAccess {
+  project: string;
+  /** Start of the first day and end of the last (ms). */
+  from: number;
+  until: number;
+  jobs: string[];
+  clients: string[];
+  signed: boolean;
+  /** The owner closed the engagement (work approved, paid in full). */
+  finished?: boolean;
+}
+
+/** Why a temporary designer can't use the app right now. */
+export interface TempLock {
+  state: 'unsigned' | 'upcoming' | 'paused' | 'ended';
+  project: string;
+  from: number;
+  until: number;
 }
 
 /** Cloud sync status, shared by the sync engine and the UI. */
@@ -28,6 +51,8 @@ export interface SyncStatus {
   missingWs?: string | null;
   /** This device has checked whether it is connected to a team (until then, `enabled` is only a guess). */
   known?: boolean;
+  /** A temporary designer outside their dates or still to sign: the app shows why instead. */
+  tempLock?: TempLock | null;
 }
 
 let status: SyncStatus = {

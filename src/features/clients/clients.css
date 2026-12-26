@@ -1,0 +1,41 @@
+/* Clients: a summary row, the pipeline (columns on wide screens, one stage at a time on phones), and the client's summary. */
+.client-stats .stat .value { font-size: 1.35rem; }
+.client-pipeline { grid-auto-columns: minmax(230px, 1fr); }
+.client-col-empty { margin: 2px 4px 6px; }
+.client-card { gap: 7px; }
+.client-card-head { display: flex; gap: 9px; align-items: center; min-width: 0; }
+.client-card-name { display: grid; gap: 1px; min-width: 0; }
+.client-card-name .title { -webkit-line-clamp: 2; }
+.client-card-name .tiny { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.client-card-contact { color: var(--ink-2, var(--ink)); overflow-wrap: anywhere; }
+.client-card-paid { margin-left: auto; color: var(--ink); font-variant-numeric: tabular-nums; }
+.client-cell { display: inline-flex; gap: 10px; align-items: center; text-align: left; min-width: 0; }
+.client-cell .block { display: block; }
+.client-stage-pick { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.client-stage-pick .chip { flex: none; }
+.client-stage-pick .count { margin-left: 4px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+@media (max-width: 899px) {
+  .client-pipeline { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr); overflow: visible; }
+  .client-pipeline .bcol[data-off] { display: none; }
+  .client-pipeline .bcol { min-height: 0; }
+}
+
+.client-summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
+.client-summary-who { display: grid; gap: 2px; min-width: 0; }
+.client-summary-who b { overflow-wrap: anywhere; }
+.client-summary-links { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; min-width: 0; }
+.client-summary-links .btn { max-width: 100%; }
+.client-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.client-summary-nums { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 0; }
+.client-summary-nums div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
+.client-summary-nums dt { font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 800; }
+.client-summary-nums dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
+@media (max-width: 620px) {
+  .client-summary { grid-template-columns: auto minmax(0, 1fr); }
+  .client-summary-links { grid-column: 1 / -1; justify-content: flex-start; }
+  .client-summary { padding: 10px; }
+  .client-summary-nums { grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 6px; }
+  .client-summary-nums div { padding: 5px 7px; }
+  .client-summary-nums dt { font-size: 0.6rem; letter-spacing: 0.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .client-summary-nums dd { font-size: 0.86rem; }
+}

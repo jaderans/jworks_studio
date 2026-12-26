@@ -71,6 +71,15 @@ export async function saveProgress(jobId: string, changes: Partial<JobProgress>)
 
 export const setJobStatus = (jobId: string, status: JobStatus) => saveProgress(jobId, { status });
 
+/** The owner approves the finished work (or takes the approval back). */
+export async function approveJob(jobId: string, by: string | null, approve = true): Promise<Job | null> {
+  const job = await db.jobs.get(jobId);
+  if (!job) return null;
+  const next = await save(db.jobs, { ...job, approvedAt: approve ? Date.now() : null, approvedBy: approve ? by : null });
+  await audit('approve', 'job', jobId, `${job.number}: ${approve ? 'work approved' : 'approval taken back'}`);
+  return next;
+}
+
 export async function deleteJob(id: string): Promise<void> {
   const job = await db.jobs.get(id);
   const [payments, invoices] = await Promise.all([db.payments.where('jobId').equals(id).toArray(), db.invoices.where('jobId').equals(id).toArray()]);

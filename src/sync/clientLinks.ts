@@ -5,10 +5,12 @@ import { getSetting } from '../db/settings';
 import { CLIENT_KINDS } from '../domain/clients';
 import { contractAudience } from '../domain/contractPlan';
 import { SNAPSHOT_LIMIT, applyLinkResponse, linkExpiry, linkSnapshot, type LinkKind, type LinkResponse, type LinkSnapshot } from '../domain/clientLink';
+import { agreementSnapshot, agreementTitle, applyAgreementResponse, missingAgreementFields, type AgreementSnapshot } from '../domain/agreements';
+import { syncFeeEarning } from '../services/agreements';
 import { appBase } from '../email/templates';
 import { cloudContext } from './cloud';
 import { encodeLinkData } from './config';
-import type { ClientLinkState, Contract } from '../db/types';
+import type { Agreement, ClientLinkState, Contract } from '../db/types';
 
 /**
  * The owner's side of client links: make one for a contract (a snapshot the
@@ -62,7 +64,7 @@ export async function buildSnapshot(c: Contract): Promise<LinkSnapshot> {
   });
 }
 
-function checkSize(s: LinkSnapshot) {
+function checkSize(s: LinkSnapshot | AgreementSnapshot) {
   if (JSON.stringify(s).length > SNAPSHOT_LIMIT) throw new LinkError('This contract is too large to share online (very large QR or signature pictures). Upload smaller pictures in Settings and try again.');
 }
 
@@ -103,9 +105,67 @@ export async function turnOffClientLink(c: Contract): Promise<Contract> {
   return save(db.contracts, { ...c, link: { ...c.link, status: 'off' } });
 }
 
-/** Merge one client response into its contract, then mark the link applied. */
-async function applyResponse(token: string, data: { kind: LinkKind; contractId: string; response?: LinkResponse; respondedAt?: Timestamp }): Promise<void> {
+// ----- agreements (temporary designers, artists, partner organizations) -----
+
+/** A signing link for an agreement (any earlier open one is turned off). Returns the agreement with its link. */
+export async function makeAgreementLink(a: Agreement): Promise<Agreement> {
+  const { fs, cfg, uid } = need();
+  const missing = missingAgreementFields(a);
+  if (missing.length) throw new LinkError(`Fill in ${missing.join(', ')} first.`);
+  if (a.status === 'signed' || a.status === 'ended') throw new LinkError(`${a.number} is already ${a.status}.`);
+  if (a.link?.status === 'open') await turnOffAgreementLink(a).catch(() => undefined);
+  const snapshot = agreementSnapshot(a, await getSetting('business'));
+  checkSize(snapshot);
+  const token = newToken();
+  const now = Date.now();
+  const expiresAt = linkExpiry(undefined, now);
+  await setDoc(doc(fs, 'camp', cfg.ws, 'share', token), { kind: 'sign', status: 'open', agreementId: a.id, createdAt: now, expiresAt: Timestamp.fromMillis(expiresAt), snapshot, _by: uid });
+  const link: ClientLinkState = { token, kind: 'sign', status: 'open', url: linkUrl(token), createdAt: now, expiresAt };
+  const next = await save(db.agreements, { ...a, link, status: a.status === 'draft' ? 'sent' : a.status });
+  await audit('share', 'agreement', a.id, `Made a signing link for ${a.number}`);
+  return next;
+}
+
+/** Keep an open link showing the agreement as it is now. */
+export async function refreshAgreementLink(a: Agreement): Promise<void> {
+  if (a.link?.status !== 'open' || !clientLinksAvailable()) return;
   const { fs, cfg } = need();
+  const snapshot = agreementSnapshot(a, await getSetting('business'));
+  checkSize(snapshot);
+  await updateDoc(doc(fs, 'camp', cfg.ws, 'share', a.link.token), { snapshot });
+}
+
+export async function turnOffAgreementLink(a: Agreement): Promise<Agreement> {
+  if (!a.link) return a;
+  const { fs, cfg } = need();
+  await updateDoc(doc(fs, 'camp', cfg.ws, 'share', a.link.token), { status: 'off' }).catch(() => undefined);
+  return save(db.agreements, { ...a, link: { ...a.link, status: 'off' } });
+}
+
+async function applyAgreementSigned(token: string, agreementId: string, response: LinkResponse | undefined, respondedAt?: Timestamp) {
+  const a = await db.agreements.get(agreementId);
+  if (!a || !response) return;
+  const at = respondedAt?.toMillis?.() ?? Date.now();
+  const next = applyAgreementResponse(a, response, at);
+  if (a.link?.token !== token) next.link = a.link ?? null;
+  await save(db.agreements, next);
+  await syncFeeEarning(next);
+  const summary = `${response.name || a.fields['party.name'] || 'They'} signed ${a.number}, the ${agreementTitle(a)}, online`;
+  await audit('share', 'agreement', a.id, summary);
+  window.dispatchEvent(new CustomEvent('jw-client-response', { detail: { agreementId: a.id, summary } }));
+  // A temporary designer's access opens with their signature (the owner's devices write access).
+  if (a.memberId) await import('./cloud').then((m) => m.refreshTempAccess()).catch(() => undefined);
+}
+
+/** Merge one client response into its contract, then mark the link applied. */
+async function applyResponse(token: string, data: { kind: LinkKind; contractId?: string; agreementId?: string; response?: LinkResponse; respondedAt?: Timestamp }): Promise<void> {
+  const { fs, cfg } = need();
+  if (data.agreementId) {
+    await applyAgreementSigned(token, data.agreementId, data.response, data.respondedAt);
+    await updateDoc(doc(fs, 'camp', cfg.ws, 'share', token), { status: 'applied' });
+    return;
+  }
+  if (!data.contractId) return;
   const c = await db.contracts.get(data.contractId);
   if (c && data.response) {
     const at = data.respondedAt?.toMillis?.() ?? Date.now();

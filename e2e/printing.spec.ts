@@ -9,10 +9,10 @@ test('sticker printing in Studio: a customer’s own size by count, quote to shi
   page.on('pageerror', (e) => errors.push(e.message));
   await freshSetup(page);
 
-  await page.getByRole('link', { name: 'Printing', exact: true }).first().click();
-  await expect(page.getByRole('heading', { name: 'Printing', level: 1 })).toBeVisible();
-  await page.getByRole('button', { name: 'New service order' }).click();
-  const d = page.getByRole('dialog', { name: 'New service order' });
+  await page.getByRole('link', { name: 'Production', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'Production', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'New order' }).click();
+  const d = page.getByRole('dialog', { name: 'New order' });
   await d.getByLabel('Name', { exact: true }).fill('Mira Bakeshop');
   await d.getByLabel('Mobile, email or @handle').fill('0917 555 0101');
   // Their own 2.3 × 1.7 in, 50 stickers: 16 a sheet inside the Cricut area, so 4 sheets.
@@ -44,7 +44,7 @@ test('sticker printing in Studio: a customer’s own size by count, quote to shi
   await expect(d.locator('.wf-row.total')).toContainText('₱890');
   await expect(d.locator('.wf-row', { hasText: '50% down payment' })).toContainText('₱445');
   await page.screenshot({ path: `${SHOTS}/printing-order.png`, fullPage: true });
-  await d.getByRole('button', { name: 'Save service order' }).click();
+  await d.getByRole('button', { name: 'Save the order' }).click();
   await expect(d).toBeHidden();
 
   const card = page.getByRole('article', { name: /Sticker printing COM-/ });
@@ -95,8 +95,8 @@ test('sticker printing in Studio: a customer’s own size by count, quote to shi
   await expect(page.getByText('₱289').first()).toBeVisible();
 
   // The rate card: the cut area and the November illustration prices.
-  await page.goto('/#/printing');
-  await page.getByRole('button', { name: 'Sticker rates' }).click();
+  await page.goto('/#/production/products');
+  await page.getByRole('button', { name: 'Edit the sticker rate card' }).click();
   const rc = page.getByRole('dialog', { name: 'Sticker printing rate card' });
   await expect(rc.getByLabel('Cut area width')).toHaveValue('7.2');
   await expect(rc.getByLabel('Cut area height')).toHaveValue('10.62');

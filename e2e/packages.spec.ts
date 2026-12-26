@@ -102,7 +102,7 @@ test('social media ads and the stickers, pins & print merch contracts (December 
     /Stickers, Pins & Print Merch Agreement/,
     [
       { section: /^Sticker & pin packages/, name: /Sticker & Pin Pack.*₱3,200/ },
-      { section: /^Stickers, pins & print merch/, name: /Button pin 58 mm \(min\. 10\)/ },
+      { section: /^Stickers, pins & print merch/, name: /Button pins 58 mm \(10–19 pcs\)/ },
     ],
     'sticker-pins-contract',
   );

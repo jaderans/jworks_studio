@@ -39,6 +39,73 @@ export interface Member extends Syncable {
   color: number;
   active: 0 | 1;
   notes: string;
+  /** A temporary designer: one project between two dates (see domain/agreements.ts). */
+  engagement?: Engagement | null;
+}
+
+/**
+ * A temporary designer's engagement: one project, event or design, between two
+ * dates. Their access opens on the first day once they have signed the
+ * agreement, and closes by itself after the last; they see only these jobs and
+ * the posts assigned to them. The pay is in the agreement (owner and managers
+ * only), never here: the team reads members.
+ */
+export interface Engagement {
+  project: string;
+  /** First and last day, YYYY-MM-DD (both included). */
+  from: string;
+  until: string;
+  jobIds: string[];
+  /** Its Project-Based Designer Agreement. */
+  agreementId: string | null;
+  /** Closed: the work approved and the fee paid in full. */
+  finishedAt?: number | null;
+  /** The owner paused their access (the agreement still runs). */
+  paused?: boolean;
+}
+
+export type AgreementKind = 'designer' | 'artist' | 'org' | 'fund';
+
+/**
+ * A formal agreement with someone who isn't a client: a temporary designer, an
+ * artist licensing designs, a partner organization, or a fund an organization's
+ * share is held in. It prints with the owner's saved signature; the other party
+ * signs it online. Owner and managers only (it holds the pay).
+ */
+export interface Agreement extends Syncable {
+  /** AGR-001… */
+  number: string;
+  kind: AgreementKind;
+  /** The team member it is with (a temporary designer). */
+  memberId: string | null;
+  status: 'draft' | 'sent' | 'signed' | 'ended';
+  /** The filled-in terms: party.name, project, from, until, fee… (see domain/agreements.ts). */
+  fields: Record<string, string>;
+  /** Print the owner's saved signature. */
+  useSignature: boolean;
+  signedAt: number | null;
+  /** The other party's drawn signature (PNG data URL) when they signed online. */
+  signature?: string;
+  signedOnline?: { name: string; at: number; device: string } | null;
+  /** The link they sign on (see sync/clientLinks.ts). */
+  link?: ClientLinkState | null;
+  notes: string;
+  /** Ended early under "Ending the Agreement". */
+  termination?: Termination | null;
+}
+
+/** How an agreement was ended early (see domain/agreements.ts). */
+export interface Termination {
+  /** notice: three days' written notice; breach: at once, for a serious breach. */
+  how: 'notice' | 'breach';
+  /** For a breach: confidentiality, copied work, misconduct or other. */
+  breach?: 'confidentiality' | 'copied' | 'misconduct' | 'other';
+  reason: string;
+  /** Its last day (YYYY-MM-DD): three days on for notice, the day before for a breach. */
+  endsOn: string;
+  /** What they are paid for the work accepted up to the end (cents); replaces the fee. */
+  settled: number;
+  at: number;
 }
 
 export interface Approval {
@@ -507,6 +574,8 @@ export interface ContractTemplate extends Syncable {
   blocks?: ContractBlock[];
   /** Percent due on signing for contracts made from it; unset uses the studio default (0 = paid after delivery, as government offices pay). */
   downPct?: number;
+  /** Days the prices of a contract made from it hold; unset = 14 (the sticker & pin contract: 30, as its rate card says). */
+  holdDays?: number;
 }
 
 /** One part of a contract in the builder. Most print the template's own text (welcome, phases, questionnaire…). */
@@ -558,6 +627,9 @@ export interface Job extends Syncable {
   source: string;
   /** Inquiry details: the budget the client mentioned. */
   budgetNote: string;
+  /** The owner approved the finished work (a temporary designer's project closes only once it is). */
+  approvedAt?: number | null;
+  approvedBy?: string | null;
 }
 
 /** A job's progress, kept apart so a designer's update never overwrites the plan. Its id is the job's id. */
@@ -688,12 +760,24 @@ export interface PrintProductSize {
   key: string;
   name: string;
   price: Cents;
+  /** Fewest pieces of this size in one order, every design together (art prints: 30 cards, 5 A4). */
+  minQty?: number;
 }
 /** An option on a general printing product (laminated, both sides, sintra board + stand…): added to each piece, by size. */
 export interface PrintProductOption {
   key: string;
   name: string;
   /** Size key → the price added to each piece. A size without a price doesn't offer it. */
+  prices: Record<string, Cents | null>;
+  /** Multiplies the piece's price instead (printed back to back = 2× the rate); its prices only say which sizes offer it. */
+  times?: number;
+  /** Options sharing a group exclude each other (one paper stock). */
+  group?: string;
+}
+/** A lower price per piece once an order has this many of one size (every design together). */
+export interface PriceTier {
+  minQty: number;
+  /** Size key → the price per piece in this band; a size without one keeps the band below. */
   prices: Record<string, Cents | null>;
 }
 /** A general printing product: business cards, menu boards, QR standees, prints… */
@@ -704,9 +788,13 @@ export interface PrintProduct {
   note: string;
   sizes: PrintProductSize[];
   options: PrintProductOption[];
-  /** Fewest pieces in one order (0 = no minimum). */
+  /** Fewest pieces of one design, one line of the order (0 = no minimum): button pins 10, art prints 2. */
   minQty: number;
-  /** A lower price per piece from a quantity on (button pins from 100), by size; a size without one keeps its price. */
+  /** Price bands by the order's pieces of one size, lowest first (button pins: 20–50, 51–100, 101–250, 251+). */
+  tiers?: PriceTier[];
+  /** Working days to make it, when not the general printing ones (button pins and art prints: 2–5). */
+  leadDays?: { min: number; max: number };
+  /** Before version 3: a single bulk price. Read as one band. */
   bulk?: { minQty: number; prices: Record<string, Cents | null> };
 }
 /** General printing: everything that isn't stickers (Settings key 'printShop'). Studio only; the POS doesn't sell it. */
@@ -736,7 +824,8 @@ export interface PrintLine {
   packSize?: PackSize;
   tier?: string;
   designs?: number;
-  /** General printing: the product, its size and the options chosen. */
+  /** General printing: the product, its size and the options chosen; the band its price comes from (the order's pieces of that size). */
+  band?: string;
   product?: string;
   productSize?: string;
   options?: string[];

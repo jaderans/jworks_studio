@@ -1478,8 +1478,9 @@ const STICKER_PHASES = [
   p('Production Run', 'We print, cut and press once the proof is approved and the down payment is in.'),
   p('Quality Check & Release', 'We check, count and pack every piece; pick up in Iloilo City, or we ship by courier, once the balance is paid.'),
 ];
-/** The sheet volume discount, as the contract states it (the same tiers as the Printing page's default). */
-const VOLUME_LINES = [
+/** The sheet volume discount, as the contract states it (the same tiers as Production's default). */
+/** The discount table of versions 6 to 8 (5% at 15 sheets up to 15% at 50, off the whole sheet). */
+const VOLUME_LINES_V6 = [
   'Volume discount on sticker sheets, counted on all the A4 sheets (sticker and peel-off sheets, every design together) in one order. Packaging and design are not discounted:',
   '15–19 sheets: 5% off the sheets',
   '20–24 sheets: 6% off',
@@ -1490,16 +1491,52 @@ const VOLUME_LINES = [
   '45–49 sheets: 12% off',
   '50 sheets or more: 15% off',
 ];
-const STICKER_TERMS = termsWith({
+/** The Sticker & Pins rate card 2026: Bulk Discounts, off the sheet price; cuts stay full price. */
+const VOLUME_LINES = [
+  'Volume discount on sticker sheets, counted on all the A4 sheets (sticker and peel-off sheets, every material and design together) in one order. It comes off the sheet price, rounded to the peso; die cut (₱10) and peel-off cut (₱17) stay full price, and packaging and design are not discounted:',
+  '15–19 sheets: 5% off the sheet price',
+  '20–29 sheets: 10% off',
+  '30–39 sheets: 15% off',
+  '40–49 sheets: 20% off',
+  '50 sheets or more: 25% off (bigger runs are quoted on request)',
+];
+/** Button pins by band: the pins of one size in the order, every design together, set the price of each. */
+const PIN_LINES = [
+  'Button pins, per piece, by the pins of one size in the order (every design together: 60 pins across four designs pay the 51–100 rate):',
+  '58 mm: 10–19 pcs ₱35 · 20–50 ₱32 · 51–100 ₱29 · 101–250 ₱27 · 251 and up ₱25',
+  '44 mm: 10–19 pcs ₱30 · 20–50 ₱27 · 51–100 ₱24 · 101–250 ₱22 · 251 and up ₱20',
+  '32 mm: 10–19 pcs ₱25 · 20–50 ₱22 · 51–100 ₱19 · 101–250 ₱17 · 251 and up ₱15',
+];
+const STICKER_PAYMENT_V6 = {
+  title: 'Payment, Minimums and Volume Discounts',
+  body: [
+    'A 50% down payment is REQUIRED before printing; printing starts only after the down payment and the client’s written approval of the proof.',
+    'The balance is paid before pickup or delivery; a balance still unpaid 7 days after the order is ready adds a late fee of 5% of the balance per week (up to 20%).',
+    'Minimum orders: 3 A4 sticker sheets, and 10 button pins.',
+    'Button pins: 58 mm ₱35, 44 mm ₱30 and 32 mm ₱25 each; from 100 pins of one size, the bulk price is ₱25, ₱20 and ₱15 each.',
+    ...VOLUME_LINES_V6,
+    'The prices in this contract hold for 14 days; an unsigned contract after that may be re-quoted.',
+  ],
+};
+const STICKER_TIMELINE_V6 = {
+  title: 'Making and Delivery',
+  body: [
+    'Stickers are ready in 4–7 working days, and button pins and print merch in 1–4 working days, after proof approval and the down payment; big orders may take longer, as the quote says.',
+    'Pickup is in Iloilo City; courier delivery is at the client’s cost. Once handed to the courier, delays and damage in transit are the courier’s, and JoshWorks helps file the claim.',
+    'Finished orders not picked up within 60 days of being ready may be disposed of, and payments made are kept.',
+    'Late approvals, missing artwork or unpaid balances move the ready date.',
+  ],
+};
+const STICKER_TERM_CHANGES = {
   payment: {
     title: 'Payment, Minimums and Volume Discounts',
     body: [
-      'A 50% down payment is REQUIRED before printing; printing starts only after the down payment and the client’s written approval of the proof.',
-      'The balance is paid before pickup or delivery; a balance still unpaid 7 days after the order is ready adds a late fee of 5% of the balance per week (up to 20%).',
-      'Minimum orders: 3 A4 sticker sheets, and 10 button pins.',
-      'Button pins: 58 mm ₱35, 44 mm ₱30 and 32 mm ₱25 each; from 100 pins of one size, the bulk price is ₱25, ₱20 and ₱15 each.',
+      ...STICKER_PAYMENT_V6.body.slice(0, 2),
+      'Minimum orders: 3 A4 sticker sheets; 10 button pins of each design; 20 packs of each packaging design; and for art prints, each size’s minimum (30 cards down to 5 A4 prints, designs mixed), at least 2 copies of each design.',
+      ...PIN_LINES,
       ...VOLUME_LINES,
-      'The prices in this contract hold for 14 days; an unsigned contract after that may be re-quoted.',
+      'Art prints are priced per copy by size and stock (standard, premium laminated or textured); printing back to back is 2× the rate.',
+      'The prices in this contract hold for 30 days; an unsigned contract after that may be re-quoted.',
     ],
   },
   cancellation: {
@@ -1538,7 +1575,7 @@ const STICKER_TERMS = termsWith({
   timeline: {
     title: 'Making and Delivery',
     body: [
-      'Stickers are ready in 4–7 working days, and button pins and print merch in 1–4 working days, after proof approval and the down payment; big orders may take longer, as the quote says.',
+      'Stickers are ready in 4–7 working days, and button pins, art prints and print merch in 2–5 working days, after proof approval and the down payment; big orders may take longer, as the quote says.',
       'Pickup is in Iloilo City; courier delivery is at the client’s cost. Once handed to the courier, delays and damage in transit are the courier’s, and JoshWorks helps file the claim.',
       'Finished orders not picked up within 60 days of being ready may be disposed of, and payments made are kept.',
       'Late approvals, missing artwork or unpaid balances move the ready date.',
@@ -1553,17 +1590,34 @@ const STICKER_TERMS = termsWith({
       'Print-ready files of the designs JoshWorks makes are sent on request; editable source files are paid add-ons.',
     ],
   },
-});
+};
+const STICKER_TERMS = termsWith(STICKER_TERM_CHANGES);
+const STICKER_AGREEMENT_MINIMUMS_V6 = 'I accept the minimums (3 A4 sticker sheets and 10 button pins), and that volume discounts and bulk pin prices follow the tiers in this contract.';
 const STICKER_AGREEMENT = [
   AGREE_FIRST,
   'I agree to the selected package or items, quantities and prices, and any add-ons.',
   'I understand printing starts only after I approve the proof in writing and pay the down payment, and that the order can’t be cancelled after that.',
-  'I accept the minimums (3 A4 sticker sheets and 10 button pins), and that volume discounts and bulk pin prices follow the tiers in this contract.',
+  'I accept the minimums (3 A4 sticker sheets, 10 button pins of each design, 20 packs of each packaging design and each art print size’s minimum), and that volume discounts and pin price bands follow the tables in this contract.',
   'I confirm I own, or have permission to use, all artwork, logos, characters and photos I send for printing.',
   'I accept that printed colors may differ from the screen, and that defects must be reported within 3 days of receiving the order.',
   'I understand the balance is paid before pickup or delivery, that courier fees are mine, and that unclaimed orders may be disposed of after 60 days.',
   AGREE_CONSENT,
 ];
+/** The sticker & pin contract as versions 6 to 8 shipped it. */
+const STICKER_V6 = {
+  covers:
+    'Design and printing of stickers (sheets, die-cut and peel-off), button pins (58, 44 and 32 mm) and small print merch — business cards, bookmarks, photocards, postcards, thank-you cards and hang tags — as a sticker & pin package or item by item, with volume discounts on sticker sheets and bulk prices on pins.',
+  sections: termsWith({ ...STICKER_TERM_CHANGES, payment: STICKER_PAYMENT_V6, timeline: STICKER_TIMELINE_V6 }),
+  agreement: STICKER_AGREEMENT.map((a, i) => (i === 3 ? STICKER_AGREEMENT_MINIMUMS_V6 : a)),
+  holdDays: undefined as number | undefined,
+};
+const STICKER_NOW = {
+  covers:
+    'Design and printing of stickers (sheets, die-cut and peel-off), button pins (58, 44 and 32 mm), art prints and small print merch — business cards, bookmarks, photocards, postcards, thank-you cards and hang tags — as a sticker & pin package or item by item, with volume discounts on sticker sheets and price bands on pins.',
+  sections: STICKER_TERMS,
+  agreement: STICKER_AGREEMENT,
+  holdDays: 30 as number | undefined,
+};
 
 export const SEED_TEMPLATES: TemplateSeed[] = [
   {
@@ -2007,8 +2061,8 @@ export const SEED_TEMPLATES: TemplateSeed[] = [
     frame: 'merch',
     categories: ['Sticker & pin packages', 'Stickers, pins & print merch', ...ADD],
     audience: 'any',
-    covers:
-      'Design and printing of stickers (sheets, die-cut and peel-off), button pins (58, 44 and 32 mm) and small print merch — business cards, bookmarks, photocards, postcards, thank-you cards and hang tags — as a sticker & pin package or item by item, with volume discounts on sticker sheets and bulk prices on pins.',
+    covers: STICKER_NOW.covers,
+    holdDays: 30,
     phases: STICKER_PHASES,
     phasesNote: 'Bring your own print-ready artwork and we skip the design step; the proof still comes first.',
     briefTitle: 'Stickers, Pins & Print Merch Questionnaire',
@@ -2078,7 +2132,7 @@ export const PRICES_HOLD_DAYS = 14;
 export interface TemplateChange {
   version: number;
   id: string;
-  field: 'name' | 'tagline' | 'covers' | 'categories' | 'phases' | 'briefTitle' | 'brief' | 'sections';
+  field: 'name' | 'tagline' | 'covers' | 'categories' | 'phases' | 'briefTitle' | 'brief' | 'sections' | 'agreement' | 'holdDays';
   from: unknown;
   to: unknown;
 }
@@ -2098,4 +2152,6 @@ export const TEMPLATE_CHANGES: TemplateChange[] = [
     { version: 7, id: 'tpl-print-media', field, from: PRINT_V6[field], to: PRINT_NOW[field] },
     { version: 7, id: 'tpl-merch-production', field, from: MERCH_MAKE_V6[field], to: MERCH_MAKE_NOW[field] },
   ]),
+  // Version 9: the Sticker & Pins rate card 2026 (pin bands, 5–25% off the sheet price, art prints, prices held 30 days).
+  ...(['covers', 'sections', 'agreement', 'holdDays'] as const).map((field) => ({ version: 9, id: 'tpl-sticker-pins', field, from: STICKER_V6[field], to: STICKER_NOW[field] })),
 ];

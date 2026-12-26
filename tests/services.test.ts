@@ -218,13 +218,15 @@ describe('catalog versions', () => {
 
     const r = await loadCatalog();
     // Items in the new sections come back fresh, at their new prices, so only the older items are repriced.
-    const repriced = PRICE_CHANGES.filter((c) => c.id !== edited.id && !fresh.some((f) => f.id === c.id));
+    // Rows a later version retired aren't on the device.
+    const retired = new Set(RETIRED.flatMap((x) => x.ids));
+    const repriced = PRICE_CHANGES.filter((c) => c.id !== edited.id && !fresh.some((f) => f.id === c.id) && !retired.has(c.id));
     expect(r).toMatchObject({ added: fresh.length, templates: newTemplates.length, archived: 0, repriced: repriced.length, updated: 1 });
     expect(newTemplates.map((t) => t.id)).toContain('tpl-print-media');
     expect((await db.packages.get(edited.id))?.price).toBe(toCents(300));
     // ₱250 → ₱220 in version 2, then ₱250 again in version 4; every other item ends at its newest price.
     expect((await db.packages.get('cat-merch-sticker-detailed'))?.price).toBe(toCents(250));
-    for (const c of PRICE_CHANGES.filter((x) => x.id !== edited.id)) {
+    for (const c of PRICE_CHANGES.filter((x) => x.id !== edited.id && !retired.has(x.id))) {
       const field = c.field ?? 'price';
       expect((await db.packages.get(c.id))?.[field], `${c.id} ${field}`).toBe(PRICE_CHANGES.filter((x) => x.id === c.id && (x.field ?? 'price') === field).at(-1)!.to);
     }
@@ -450,28 +452,37 @@ describe('catalog version 7', () => {
   });
 });
 
-describe('catalog version 8', () => {
-  it('gives a device on version 7 the studio’s button pin prices, archives the old rows and keeps a price the studio set', async () => {
+describe('catalog version 9', () => {
+  it('gives a device on version 8 the rate card’s pin bands, art prints and terms, keeping what the studio edited', async () => {
     await setup();
-    const id = (name: string) => `cat-merch-production-${name}`;
-    // Version 7 had 20–99 rows, a 25 mm size and dearer bulk rows; the studio set its own 44 mm bulk price.
-    const fresh = ['58', '44', '32'].map((mm) => id(`button-pins-${mm}-mm-10-99-pcs`));
-    const base = (await db.packages.get(fresh[0]))!;
-    await db.packages.bulkDelete(fresh);
-    const old = RETIRED.find((r) => r.version === 8)!.ids;
-    await db.packages.bulkPut(old.map((x) => ({ ...base, id: x, name: x })));
-    for (const [mm, price] of [['58', 28], ['44', 21], ['32', 18]] as const) {
-      await db.packages.update(id(`button-pins-${mm}-mm-100-pcs`), { price: toCents(price), turnaround: '5–7 working days' });
-    }
-    await setSetting('money', { ...(await getSetting('money')), catalogVersion: 7 });
-    expect((await catalogStatus()).needs).toBe(true);
+    const BAND = /Button pins (58|44|32) mm \(|Art prints (4R|5R|A5|A4)/;
+    const fresh = alive(await db.packages.toArray()).filter((p) => BAND.test(p.name));
+    expect(fresh).toHaveLength(2 * (15 + 8));
+    const base = fresh[0];
+    await db.packages.bulkDelete(fresh.map((p) => p.id));
+    // Version 8's two-band pin rows and art prints; the studio priced the 58 mm sticker pin at ₱36.
+    const old = RETIRED.find((r) => r.version === 9)!.ids;
+    await db.packages.bulkPut(old.map((x) => ({ ...base, id: x, name: x, price: x.includes('stickers-pins') && x.includes('58-mm-min') ? toCents(36) : base.price })));
+    await db.packages.update('cat-printing-sticker-labels-a4-waterproof-vinyl', { price: toCents(60) });
+    for (const c of PACKAGE_CHANGES.filter((x) => x.version === 9)) await db.packages.put({ ...(await db.packages.get(c.id))!, [c.field]: c.from } as Package);
+    // The sticker contract as version 8 had it; the studio rewrote its agreement.
+    const t = (await db.contractTemplates.get('tpl-sticker-pins'))!;
+    const v8 = Object.fromEntries(TEMPLATE_CHANGES.filter((x) => x.version === 9).map((x) => [x.field, x.from])) as Partial<ContractTemplate>;
+    await db.contractTemplates.put({ ...t, ...v8, holdDays: undefined, agreement: ['Our own agreement'] });
+    await setSetting('money', { ...(await getSetting('money')), catalogVersion: 8 });
 
     const r = await loadCatalog();
-    expect(r).toEqual({ added: 3, templates: 0, archived: 5, repriced: 2, updated: 0, revised: 3 });
+    expect(r).toEqual({ added: fresh.length, templates: 0, archived: old.length, repriced: 1, updated: 1, revised: 5 });
     expect((await db.packages.bulkGet(old)).every((p) => p?.active === 0)).toBe(true);
-    expect((await db.packages.bulkGet(fresh)).map((p) => [p?.price, p?.active])).toEqual([[toCents(35), 1], [toCents(30), 1], [toCents(25), 1]]);
-    const bulk = await db.packages.bulkGet(['58', '44', '32'].map((mm) => id(`button-pins-${mm}-mm-100-pcs`)));
-    expect(bulk.map((p) => [p?.price, p?.turnaround])).toEqual([[toCents(25), '3–5 days'], [toCents(21), '3–5 days'], [toCents(15), '3–5 days']]);
+    expect((await db.packages.get('cat-stickers-pins-and-print-merch-button-pins-58-mm-51-100-pcs'))?.price).toBe(toCents(29));
+    expect((await db.packages.get('cat-printing-sticker-labels-a4-waterproof-vinyl'))?.price).toBe(toCents(80));
+    expect((await db.packages.get('cat-sticker-and-pin-packages-merch-booth-kit'))).toMatchObject({ notes: expect.stringMatching(/₱11,470/), includes: expect.arrayContaining(['100 button pins, 58 mm (51–100 rate)']) });
+    const after = (await db.contractTemplates.get('tpl-sticker-pins'))!;
+    expect(after.sections.find((x) => x.id === 'payment')?.body).toMatch(/251 and up ₱25/);
+    expect(after).toMatchObject({ holdDays: 30, agreement: ['Our own agreement'] });
+    // Contracts made from it now hold their prices 30 days.
+    const c = await newTemplateContract({ templateId: 'tpl-sticker-pins' });
+    expect(c.fields.validUntil).toBe(addDays(c.fields.date, 30));
     expect(await loadCatalog()).toEqual({ added: 0, templates: 0, archived: 0, repriced: 0, updated: 0, revised: 0 });
   });
 });

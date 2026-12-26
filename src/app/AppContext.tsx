@@ -172,7 +172,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setWriterDevice(d.deviceId);
   }, []);
 
-  const can = useCallback((p: Permission) => ROLE_PERMISSIONS[role].includes(p), [role]);
+  // A temporary designer works on their project only: no assistant (it reads the studio's brand and plans).
+  const temp = !!cloudLock?.temp;
+  const can = useCallback((p: Permission) => ROLE_PERMISSIONS[role].includes(p) && !(temp && p === 'assistant'), [role, temp]);
   const setScope = useCallback((s: Scope) => void setLocal('scope', s), []);
   const inScope = useCallback((clientId: string | null) => (scope === 'all' ? true : scope === 'own' ? clientId === null : clientId === scope), [scope]);
 

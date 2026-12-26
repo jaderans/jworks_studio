@@ -1,9 +1,9 @@
 import { useMemo, useState, type DragEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Bot, Briefcase, CalendarDays, FileDown, FileSignature, FileText, Inbox, Loader2, Megaphone, Plus, Repeat, ShieldAlert, Trash2 } from 'lucide-react';
+import { Bot, Briefcase, CalendarDays, FileDown, FileSignature, FileText, Inbox, Loader2, Mail, Megaphone, Phone, Plus, Repeat, ShieldAlert, Trash2 } from 'lucide-react';
 import { useApp } from '../../app/AppContext';
-import { Badge, Button, Callout, EmptyState, PageHeader, Segmented, Stat } from '../../components/ui';
+import { Badge, Button, Callout, EmptyState, Initials, PageHeader, Segmented, Stat } from '../../components/ui';
 import { Check, Field, Select, TextArea, TextInput } from '../../components/form';
 import { FilterBar } from '../../components/FilterBar';
 import { Dialog } from '../../components/Dialog';
@@ -25,6 +25,7 @@ import { fmtIsoDate, fmtIsoWeekday, fmtMonth, todayISO } from '../../lib/time';
 import { safeFileName } from '../../lib/files';
 import { invoiceBadge } from '../money/InvoiceDialog';
 import type { Client, ClientKind, ClientStage, Persona, PlatformKey } from '../../db/types';
+import './clients.css';
 
 interface ClientStats {
   jobs: number;
@@ -74,6 +75,8 @@ export default function ClientsPage() {
   const [kind, setKind] = useState<ClientKind | ''>('');
   const [q, setQ] = useState('');
   const [openId, setOpenId] = useState<string | null>(() => params.get('id'));
+  // Phones show one pipeline stage at a time.
+  const [phoneStage, setPhoneStage] = useState<ClientStage>('inquiry');
   const [creating, setCreating] = useState(() => params.get('new') === '1');
   const money = app.can('money');
 
@@ -90,6 +93,12 @@ export default function ClientsPage() {
     (c) => (!kind || (c.kind ?? 'business') === kind) && (!needle || `${c.name} ${c.contactName} ${c.industry} ${c.email} ${c.phone}`.toLowerCase().includes(needle)),
   );
   const repeat = (id: string) => (stats.get(id)?.jobs ?? 0) >= 2;
+  const stageOf = (c: Client) => normalizeStage(c.stage);
+  const inPipeline = clients.filter((c) => ['inquiry', 'quoted', 'booked'].includes(stageOf(c)));
+  const activeNow = clients.filter((c) => stageOf(c) === 'active');
+  const repeats = clients.filter((c) => repeat(c.id));
+  const year = todayISO().slice(0, 4);
+  const newThisYear = clients.filter((c) => (c.startDate || '').startsWith(year)).length;
   return (
     <div className="page wide">
       <PageHeader
@@ -106,6 +115,18 @@ export default function ClientsPage() {
           </>
         }
       />
+      {clients.length ? (
+        <div className="grid-4 client-stats">
+          <Stat label="Clients" value={clients.length} hint={newThisYear ? `${newThisYear} new this year` : 'Everyone you’ve worked with'} />
+          <Stat label="In the pipeline" value={inPipeline.length} hint="Inquiry, quoted or booked" />
+          <Stat label="Active now" value={activeNow.length} hint="Work in progress" />
+          <Stat
+            label="Repeat clients"
+            value={repeats.length}
+            hint={money ? `${peso(repeats.reduce((a, c) => a + (stats.get(c.id)?.paid ?? 0), 0))} paid by them` : 'Two jobs or more'}
+          />
+        </div>
+      ) : null}
       <FilterBar
         id="clients"
         lead={
@@ -140,13 +161,22 @@ export default function ClientsPage() {
           Add people as soon as they message. The pipeline keeps every next step in view.
         </EmptyState>
       ) : view === 'pipeline' ? (
-        <div className="pipeline">
+        <>
+        <div className="show-phone client-stage-pick" role="group" aria-label="Stage">
+          {PIPELINE_BOARD.map((stage) => (
+            <button key={stage} type="button" className="chip" aria-pressed={phoneStage === stage} onClick={() => setPhoneStage(stage)}>
+              {stageLabel(stage)} <span className="count">{shown.filter((c) => stageOf(c) === stage).length}</span>
+            </button>
+          ))}
+        </div>
+        <div className="pipeline client-pipeline">
           {PIPELINE_BOARD.map((stage) => {
             const list = shown.filter((c) => normalizeStage(c.stage) === stage);
             return (
               <section
                 key={stage}
                 className="bcol"
+                data-off={stage !== phoneStage ? '' : undefined}
                 aria-label={stageLabel(stage)}
                 onDragOver={(e) => {
                   if (e.dataTransfer.types.includes('text/client-id')) {
@@ -161,6 +191,7 @@ export default function ClientsPage() {
                   {stageLabel(stage)}
                   <span className="count">{list.length}</span>
                 </div>
+                {list.length === 0 ? <p className="muted tiny client-col-empty">No one here.</p> : null}
                 {list.map((c) => {
                   const prog = stageProgress(c.stage, c.checklist);
                   const s = stats.get(c.id) ?? EMPTY_STATS;
@@ -168,20 +199,28 @@ export default function ClientsPage() {
                     <button
                       key={c.id}
                       type="button"
-                      className="pcard"
+                      className="pcard client-card"
                       draggable
                       onDragStart={(e) => e.dataTransfer.setData('text/client-id', c.id)}
                       onClick={() => setOpenId(c.id)}
                     >
-                      <span className="title">{c.name}</span>
+                      <span className="client-card-head">
+                        <Initials name={c.name} />
+                        <span className="client-card-name">
+                          <span className="title">{c.name}</span>
+                          <span className="tiny muted">{[CLIENT_KIND_LABEL[c.kind ?? 'business'], c.industry].filter(Boolean).join(' · ')}</span>
+                        </span>
+                      </span>
+                      {c.contactName || c.phone || c.email ? <span className="tiny client-card-contact">{[c.contactName, c.phone || c.email].filter(Boolean).join(' · ')}</span> : null}
                       <span className="meta">
-                        <span>{CLIENT_KIND_LABEL[c.kind ?? 'business']}</span>
                         {repeat(c.id) ? (
                           <Badge tone="teal">
                             <Repeat size={11} /> Repeat
                           </Badge>
                         ) : null}
                         {s.open ? <Badge tone="yellow">{s.open} open</Badge> : null}
+                        {s.lastJob ? <span>Last job {fmtIsoDate(s.lastJob)}</span> : null}
+                        {money && s.paid ? <span className="client-card-paid">{peso(s.paid)}</span> : null}
                       </span>
                       {prog.total ? (
                         <>
@@ -200,6 +239,7 @@ export default function ClientsPage() {
             );
           })}
         </div>
+        </>
       ) : (
         <div className="table-wrap">
           <table className="table cards-on-phone">
@@ -220,8 +260,13 @@ export default function ClientsPage() {
                 return (
                   <tr key={c.id} className="click" onClick={() => setOpenId(c.id)}>
                     <td data-label="Client">
-                      <b>{c.name}</b> {repeat(c.id) ? <Badge tone="teal">Repeat</Badge> : null}
-                      <div className="tiny muted">{[CLIENT_KIND_LABEL[c.kind ?? 'business'], c.industry].filter(Boolean).join(' · ')}</div>
+                      <span className="client-cell">
+                        <Initials name={c.name} />
+                        <span>
+                          <b>{c.name}</b> {repeat(c.id) ? <Badge tone="teal">Repeat</Badge> : null}
+                          <span className="tiny muted block">{[CLIENT_KIND_LABEL[c.kind ?? 'business'], c.industry].filter(Boolean).join(' · ')}</span>
+                        </span>
+                      </span>
                     </td>
                     <td data-label="Stage">
                       <Badge tone={stage === 'active' ? 'good' : stage === 'lost' || stage === 'completed' ? undefined : 'teal'}>{stageLabel(stage)}</Badge>
@@ -428,6 +473,7 @@ function ClientDialog({ id, onClose }: { id: string | null; onClose: () => void 
         </>
       }
     >
+      <ClientSummary client={c} />
       <nav className="tabs" aria-label="Client sections">
         {tabs.map(([k, label]) => (
           <button key={k} type="button" aria-selected={tab === k} onClick={() => setTab(k)}>
@@ -562,6 +608,55 @@ function ClientDialog({ id, onClose }: { id: string | null; onClose: () => void 
       {tab === 'content' ? <ClientContent client={stored} /> : null}
       {tab === 'report' ? <ClientReport client={stored} /> : null}
     </Dialog>
+  );
+}
+
+/** The top of a client: who to talk to, one tap to call or email, and how much work they've given us. */
+function ClientSummary({ client: c }: { client: Client }) {
+  const app = useApp();
+  const stats = useClientStats();
+  const s = stats.get(c.id) ?? EMPTY_STATS;
+  const tel = c.phone.replace(/[^\d+]/g, '');
+  return (
+    <div className="client-summary">
+      <Initials name={c.name} size="lg" />
+      <div className="client-summary-who">
+        <b>{c.contactName || c.name}</b>
+        <span className="muted small">{[CLIENT_KIND_LABEL[c.kind ?? 'business'], c.industry, c.location].filter(Boolean).join(' · ')}</span>
+      </div>
+      <div className="client-summary-links">
+        {tel ? (
+          <a className="btn sm" href={`tel:${tel}`} aria-label={`Call ${c.contactName || c.name}`}>
+            <Phone size={15} /> {c.phone}
+          </a>
+        ) : null}
+        {c.email ? (
+          <a className="btn sm" href={`mailto:${c.email}`} aria-label={`Email ${c.contactName || c.name}`}>
+            <Mail size={15} /> <span className="client-email">{c.email}</span>
+          </a>
+        ) : null}
+      </div>
+      <dl className="client-summary-nums">
+        <div>
+          <dt>Jobs</dt>
+          <dd>{s.jobs}</dd>
+        </div>
+        <div>
+          <dt>Open</dt>
+          <dd>{s.open}</dd>
+        </div>
+        {app.can('money') ? (
+          <div>
+            <dt>Paid</dt>
+            <dd>{peso(s.paid)}</dd>
+          </div>
+        ) : null}
+        <div>
+          <dt>Last job</dt>
+          <dd>{s.lastJob ? fmtIsoDate(s.lastJob) : '—'}</dd>
+        </div>
+      </dl>
+    </div>
   );
 }
 

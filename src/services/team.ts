@@ -2,6 +2,7 @@ import { alive, db } from '../db/db';
 import { audit, create, patch, remove, save } from '../db/write';
 import { getSetting, setSetting } from '../db/settings';
 import { hashPin, newSalt } from '../lib/hash';
+import { cantLeave, leaveCheck } from './agreements';
 import type { AppRole, Member, ServiceKey } from '../db/types';
 
 export const ROLE_LABEL: Record<AppRole, string> = {
@@ -49,6 +50,8 @@ async function wouldRemoveLastOwner(id: string, after: Member | null): Promise<b
 }
 
 export async function saveMember(m: Partial<Member> & { name: string }): Promise<Member> {
+  // A temporary designer is always a designer: their access is one project's.
+  if (m.engagement) m = { ...m, appRole: 'designer' };
   if (m.id) {
     const existing = await db.members.get(m.id);
     if (existing) {
@@ -68,19 +71,29 @@ export async function saveMember(m: Partial<Member> & { name: string }): Promise
     color: m.color ?? (await nextColor()),
     active: 1,
     notes: m.notes ?? '',
+    ...(m.engagement ? { engagement: m.engagement } : {}),
   });
   await audit('create', 'member', created.id, `Added ${created.name} as ${ROLE_LABEL[created.appRole]}`);
   return created;
 }
 
+/** A temporary designer stays until their work is approved and they are paid in full. */
+async function mustStay(m: Member | undefined) {
+  if (!m) return;
+  const check = await leaveCheck(m);
+  if (check && !check.ok) throw new Error(cantLeave(m, check));
+}
+
 export async function setMemberActive(id: string, active: boolean): Promise<void> {
   const m = await db.members.get(id);
   if (m && !active && (await wouldRemoveLastOwner(id, { ...m, active: 0 }))) throw new Error(LAST_OWNER);
+  if (!active) await mustStay(m);
   await patch(db.members, id, { active: active ? 1 : 0 });
 }
 
 export async function deleteMember(id: string): Promise<void> {
   if (await wouldRemoveLastOwner(id, null)) throw new Error(LAST_OWNER);
+  await mustStay(await db.members.get(id));
   const assigned = alive(await db.posts.toArray()).some((p) => p.assignees.includes(id));
   if (assigned) throw new Error('This person has posts assigned. Mark them inactive instead, or reassign the posts first.');
   await remove(db.members, id);

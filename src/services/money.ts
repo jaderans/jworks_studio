@@ -32,7 +32,8 @@ export async function recomputeEarnings(jobIds: readonly string[]): Promise<void
         changed.push(cur ? { ...cur, ...e, deleted: 0 } : build<Earning>(e));
       }
     }
-    for (const cur of existing) if (cur.deleted !== 1 && !wantById.has(cur.id)) changed.push({ ...cur, deleted: 1 });
+    // A temporary designer's agreed fee (agr:…) isn't from this job's payments: it stays.
+    for (const cur of existing) if (cur.deleted !== 1 && !wantById.has(cur.id) && !cur.id.startsWith('agr:')) changed.push({ ...cur, deleted: 1 });
     for (const e of changed) await save(db.earnings, e);
   }
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { FileSignature, FileText, Minus, Plus, ReceiptText, Trash2, Wallet } from 'lucide-react';
+import { BadgeCheck, FileSignature, FileText, Minus, Plus, ReceiptText, Trash2, Undo2, Wallet } from 'lucide-react';
 import { useApp } from '../../app/AppContext';
 import { alive, db } from '../../db/db';
 import { Dialog } from '../../components/Dialog';
@@ -10,15 +10,15 @@ import { Check, Field, MoneyInput, NumberInput, Select, TextArea, TextInput } fr
 import { MemberDot, MemberPicker, useMemberMap } from '../../components/people';
 import { PriceLinesEditor, TotalsCard } from '../../components/PriceLines';
 import { useClients, useJobs, useMembers } from '../../hooks/data';
-import { DELIVERY_CHECKLIST, JOB_STATUS_LABEL, JOB_TYPES, PRIORITY_LABEL, extraRevisions } from '../../domain/jobs';
+import { DELIVERY_CHECKLIST, JOB_STATUS_LABEL, JOB_TYPES, PRIORITY_LABEL, extraRevisions, isApproved } from '../../domain/jobs';
 import { CLIENT_KINDS } from '../../domain/clients';
 import { cleanSplit, invoiceTotals, jobBalance, splitTotal } from '../../domain/money';
 import { docTotals } from '../../domain/pricing';
-import { deleteJob, saveJob, saveProgress } from '../../services/jobs';
+import { approveJob, deleteJob, saveJob, saveProgress } from '../../services/jobs';
 import { invoiceForJob, saveJobMoney } from '../../services/money';
 import { checkCouponForJob } from '../../services/posCoupons';
 import { peso } from '../../lib/money';
-import { fmtIsoDate, todayISO } from '../../lib/time';
+import { fmtDateTime, fmtIsoDate, todayISO } from '../../lib/time';
 import { PaymentDialog } from '../money/PaymentDialog';
 import { InvoiceDialog } from '../money/InvoiceDialog';
 import type { Job, JobMoney, JobProgress, JobStatus, Priority, ProposalItem, SplitShare } from '../../db/types';
@@ -80,6 +80,23 @@ export function JobDialog({ id, onClose }: { id: string | null; onClose: () => v
   if (!id || !plan || !prog) return null;
 
   const client = clients.find((c) => c.id === plan.clientId) ?? null;
+  // The owner approves finished work; a temporary designer's project closes only once every job is approved.
+  const approved = isApproved({ status: prog.status, completedOn: prog.completedOn, approvedAt: plan.approvedAt });
+  const tempOnIt = members.filter((m) => m.engagement && !m.engagement.finishedAt && m.engagement.jobIds.includes(plan.id));
+  const isOwner = app.role === 'owner';
+  const approve = async (yes: boolean) => {
+    setBusy(true);
+    try {
+      if (yes) await save(false);
+      const next = await approveJob(plan.id, app.member?.id ?? null, yes);
+      if (next) setP({ approvedAt: next.approvedAt ?? null, approvedBy: next.approvedBy ?? null });
+      app.toast(yes ? `${plan.number}: work approved` : 'Approval taken back', { tone: 'good' });
+    } catch (e) {
+      app.toast(e instanceof Error ? e.message : 'Could not change the approval', { tone: 'bad' });
+    } finally {
+      setBusy(false);
+    }
+  };
   const audience = CLIENT_KINDS.find((k) => k.key === client?.kind)?.audience ?? 'business';
   const extra = extraRevisions({ revisionsIncluded: plan.revisionsIncluded, revisionsUsed: prog.revisionsUsed });
   const items = money?.items ?? [];
@@ -204,6 +221,38 @@ export function JobDialog({ id, onClose }: { id: string | null; onClose: () => v
             </Select>
           </label>
         </div>
+
+        {prog.status === 'completed' ? (
+          approved ? (
+            <div className="row wrap between approval-strip" role="status">
+              <span className="small">
+                <BadgeCheck size={16} className="teal" /> <b>Approved by the owner</b>
+                {plan.approvedAt ? ` · ${fmtDateTime(plan.approvedAt)}` : ''}
+              </span>
+              {isOwner ? (
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => approve(false)}>
+                  <Undo2 size={15} /> Take back
+                </Button>
+              ) : null}
+            </div>
+          ) : isOwner ? (
+            <Callout tone="info" title="Done: approve the work?">
+              <div className="row wrap between">
+                <span className="small">
+                  {tempOnIt.length ? `${tempOnIt.map((m) => m.name).join(', ')} can finish their engagement only once you approve it. ` : ''}
+                  Approving says the final files meet the brief.
+                </span>
+                <Button variant="teal" size="sm" disabled={busy} onClick={() => approve(true)}>
+                  <BadgeCheck size={15} /> Approve the work
+                </Button>
+              </div>
+            </Callout>
+          ) : (
+            <p className="small muted" role="status">
+              Done. Waiting for the owner’s approval.
+            </p>
+          )
+        ) : null}
 
         {tab === 'work' ? (
           <div className="stack">
@@ -363,9 +412,9 @@ export function JobDialog({ id, onClose }: { id: string | null; onClose: () => v
             <div className="editor-grid">
               <div className="stack">
                 {money.print ? (
-                  <Callout title="A sticker printing order">
+                  <Callout title="A production order">
                     Its price lines, delivery, coupon and the printer&rsquo;s and illustrator&rsquo;s shares come from the order. Change them there, or saving the order puts them back.{' '}
-                    <Link to={`/printing?order=${plan.id}`} onClick={onClose}>
+                    <Link to={`/production?order=${plan.id}`} onClick={onClose}>
                       Open the order
                     </Link>
                   </Callout>
